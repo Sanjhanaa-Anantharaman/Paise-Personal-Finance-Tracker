@@ -125,33 +125,44 @@ def test_list_filters_orders_and_paginates_owned_transactions(db: Session):
 
 
 def test_transaction_api_routes_and_filters(
-    client: TestClient,
+    auth_client: TestClient,
+    user_b_headers: dict[str, str],
     db: Session,
 ):
-    account = accounts.create(
-        db,
-        1,
-        AccountCreate(name="Checking", bank_name="Example Bank"),
+    client = auth_client
+    user_a = db.query(UserModel).filter_by(email="user-a@example.com").one()
+
+    account_response = client.post(
+        "/accounts",
+        json={"name": "Checking", "bank_name": "Example Bank"},
     )
-    other_account = accounts.create(
-        db,
-        2,
-        AccountCreate(name="Checking", bank_name="Other Bank"),
+    assert account_response.status_code == 201
+    account_id = account_response.json()["id"]
+
+    user_a_authorization = client.headers["Authorization"]
+    client.headers.update(user_b_headers)
+    other_account_response = client.post(
+        "/accounts",
+        json={"name": "Checking", "bank_name": "Other Bank"},
     )
-    food = CategoryModel(user_id=1, name="Food")
-    travel = CategoryModel(user_id=1, name="Travel")
+    client.headers.update({"Authorization": user_a_authorization})
+    assert other_account_response.status_code == 201
+    other_account_id = other_account_response.json()["id"]
+
+    food = CategoryModel(user_id=user_a.id, name="Food")
+    travel = CategoryModel(user_id=user_a.id, name="Travel")
     db.add_all([food, travel])
     db.commit()
     db.refresh(food)
     db.refresh(travel)
 
     missing_field = client.post(
-        f"/accounts/{account.id}/transactions",
+        f"/accounts/{account_id}/transactions",
         json={"booked_date": "2026-12-01", "description_raw": "Missing amount"},
     )
     assert missing_field.status_code == 422
     other_account_create = client.post(
-        f"/accounts/{other_account.id}/transactions",
+        f"/accounts/{other_account_id}/transactions",
         json={
             "booked_date": "2026-12-01",
             "amount_paise": -100,
@@ -161,7 +172,7 @@ def test_transaction_api_routes_and_filters(
     assert other_account_create.status_code == 404
 
     first = client.post(
-        f"/accounts/{account.id}/transactions",
+        f"/accounts/{account_id}/transactions",
         json={
             "booked_date": "2026-12-01",
             "amount_paise": -100,
@@ -169,7 +180,7 @@ def test_transaction_api_routes_and_filters(
         },
     )
     second = client.post(
-        f"/accounts/{account.id}/transactions",
+        f"/accounts/{account_id}/transactions",
         json={
             "booked_date": "2026-12-02",
             "amount_paise": -200,
@@ -177,7 +188,7 @@ def test_transaction_api_routes_and_filters(
         },
     )
     third = client.post(
-        f"/accounts/{account.id}/transactions",
+        f"/accounts/{account_id}/transactions",
         json={
             "booked_date": "2026-12-03",
             "amount_paise": -300,
@@ -203,17 +214,18 @@ def test_transaction_api_routes_and_filters(
     assert patched.status_code == 200
     assert patched.json()["category_source"] == "user"
 
-    other_transaction = transactions.create(
-        db,
-        2,
-        other_account.id,
-        TransactionCreate(
-            booked_date=date(2026, 12, 4),
-            amount_paise=-400,
-            description_raw="Other user",
-        ),
+    client.headers.update(user_b_headers)
+    other_transaction_response = client.post(
+        f"/accounts/{other_account_id}/transactions",
+        json={
+            "booked_date": "2026-12-04",
+            "amount_paise": -400,
+            "description_raw": "Other user",
+        },
     )
-    assert other_transaction is not None
+    client.headers.update({"Authorization": user_a_authorization})
+    assert other_transaction_response.status_code == 201
+    other_transaction_id = other_transaction_response.json()["id"]
 
     listed = client.get("/transactions")
     assert listed.status_code == 200
@@ -234,7 +246,7 @@ def test_transaction_api_routes_and_filters(
     fetched = client.get(f"/transactions/{second_id}")
     assert fetched.status_code == 200
     assert fetched.json()["id"] == second_id
-    assert client.get(f"/transactions/{other_transaction.id}").status_code == 404
+    assert client.get(f"/transactions/{other_transaction_id}").status_code == 404
     assert (
         client.patch(
             "/transactions/999",
@@ -242,3 +254,48 @@ def test_transaction_api_routes_and_filters(
         ).status_code
         == 404
     )
+
+
+def test_users_cannot_read_or_change_each_others_accounts_and_transactions(
+    auth_client: TestClient,
+    user_b_headers: dict[str, str],
+):
+    client = auth_client
+    account_response = client.post(
+        "/accounts",
+        json={"name": "Checking", "bank_name": "Example Bank"},
+    )
+    assert account_response.status_code == 201
+    account = account_response.json()
+    transaction_response = client.post(
+        f"/accounts/{account['id']}/transactions",
+        json={
+            "booked_date": "2026-12-07",
+            "amount_paise": -1250,
+            "description_raw": "Coffee",
+        },
+    )
+    assert transaction_response.status_code == 201
+    transaction_id = transaction_response.json()["id"]
+
+    user_a_authorization = client.headers["Authorization"]
+    client.headers.update(user_b_headers)
+
+    assert client.get(f"/accounts/{account['id']}").status_code == 404
+    assert client.delete(f"/accounts/{account['id']}").status_code == 404
+    assert client.get(f"/transactions/{transaction_id}").status_code == 404
+    assert (
+        client.patch(
+            f"/transactions/{transaction_id}",
+            json={"category_id": None},
+        ).status_code
+        == 404
+    )
+    listed_accounts = client.get("/accounts")
+    assert listed_accounts.status_code == 200
+    assert account["id"] not in [item["id"] for item in listed_accounts.json()]
+
+    client.headers.update({"Authorization": user_a_authorization})
+    account_after_attempts = client.get(f"/accounts/{account['id']}")
+    assert account_after_attempts.status_code == 200
+    assert account_after_attempts.json() == account

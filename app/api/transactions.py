@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import current_user_id
+from app.core.deps import get_current_user_id
 from app.db.base import get_db
 from app.schemas.transaction import (
     TransactionCategoryUpdate,
@@ -25,7 +25,7 @@ def create_transaction(
     account_id: int,
     data: TransactionCreate,
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     transaction = transactions.create(db, user_id, account_id, data)
     if transaction is None:
@@ -39,7 +39,7 @@ def create_transaction(
 @router.get("/transactions", response_model=list[TransactionRead])
 def list_transactions(
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
     date_from: date | None = None,
     date_to: date | None = None,
     category_id: int | None = Query(default=None, ge=1),
@@ -61,7 +61,7 @@ def list_transactions(
 def get_transaction(
     transaction_id: int,
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     transaction = transactions.get(db, user_id, transaction_id)
     if transaction is None:
@@ -77,7 +77,7 @@ def update_transaction_category(
     transaction_id: int,
     data: TransactionCategoryUpdate,
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     transaction = transactions.set_category(
         db,

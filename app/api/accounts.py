@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import current_user_id
+from app.core.deps import get_current_user_id
 from app.db.base import get_db
 from app.schemas.account import AccountCreate, AccountRead
 from app.services import accounts
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/accounts", tags=["accounts"])
 def create_account(
     data: AccountCreate,
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     return accounts.create(db, user_id, data)
 
@@ -23,7 +23,7 @@ def create_account(
 @router.get("", response_model=list[AccountRead])
 def list_accounts(
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     return accounts.list_for_user(db, user_id)
 
@@ -32,7 +32,7 @@ def list_accounts(
 def get_account(
     account_id: int,
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     account = accounts.get(db, user_id, account_id)
     if account is None:
@@ -47,7 +47,7 @@ def get_account(
 def delete_account(
     account_id: int,
     db: Annotated[Session, Depends(get_db)],
-    user_id: Annotated[int, Depends(current_user_id)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
 ):
     account = accounts.delete(db, user_id, account_id)
     if account is None:

@@ -6,7 +6,9 @@ from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base, get_db
 from app.main import app
-from app.models.user import UserModel
+
+USER_A = {"email": "user-a@example.com", "password": "secure-password-a"}
+USER_B = {"email": "user-b@example.com", "password": "secure-password-b"}
 
 
 @pytest.fixture
@@ -18,13 +20,6 @@ def db():
     )
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine)()
-    session.add_all(
-        [
-            UserModel(email="a@b.com", password_hashed="x"),
-            UserModel(email="c@d.com", password_hashed="x"),
-        ]
-    )
-    session.commit()
     yield session
     session.close()
     Base.metadata.drop_all(engine)
@@ -36,5 +31,35 @@ def client(db):
         yield db
 
     app.dependency_overrides[get_db] = override
-    yield TestClient(app)
+    with TestClient(app) as test_client:
+        yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def auth_client(client):
+    registration = client.post("/auth/register", json=USER_A)
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/auth/login",
+        data={"username": USER_A["email"], "password": USER_A["password"]},
+    )
+    assert login.status_code == 200
+    client.headers.update(
+        {"Authorization": f"Bearer {login.json()['access_token']}"}
+    )
+    return client
+
+
+@pytest.fixture
+def user_b_headers(client):
+    registration = client.post("/auth/register", json=USER_B)
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/auth/login",
+        data={"username": USER_B["email"], "password": USER_B["password"]},
+    )
+    assert login.status_code == 200
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}

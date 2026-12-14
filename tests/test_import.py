@@ -1,0 +1,269 @@
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.transaction import TransactionModel
+from app.services.importers.common import parse_date, split_particulars, to_paise
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def create_account(client: TestClient, headers: dict[str, str] | None = None) -> int:
+    response = client.post(
+        "/accounts",
+        json={"name": "Checking", "bank_name": "Example Bank"},
+        headers=headers,
+    )
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def upload_fixture(
+    client: TestClient,
+    account_id: int,
+    fixture_name: str,
+    headers: dict[str, str],
+):
+    with (FIXTURES / fixture_name).open("rb") as file:
+        return client.post(
+            f"/accounts/{account_id}/imports",
+            files={"file": (fixture_name, file, "text/csv")},
+            headers=headers,
+        )
+
+
+def count_transactions(db: Session, account_id: int) -> int:
+    return db.scalar(
+        select(func.count())
+        .select_from(TransactionModel)
+        .where(TransactionModel.account_id == account_id)
+    )
+
+
+def test_import_happy_path_and_stored_values(
+    auth_client: TestClient,
+    db: Session,
+):
+    account_id = create_account(auth_client)
+    auth_headers = dict(auth_client.headers)
+
+    response = upload_fixture(
+        auth_client,
+        account_id,
+        "bank_split.csv",
+        auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "rows_total": 11,
+        "rows_added": 11,
+        "rows_skipped": 0,
+    }
+
+    stored = db.scalars(
+        select(TransactionModel)
+        .where(TransactionModel.account_id == account_id)
+        .order_by(TransactionModel.booked_date, TransactionModel.id)
+    ).all()
+    assert len(stored) == 11
+    assert stored[0].booked_date == date(2026, 11, 1)
+    assert stored[0].amount_paise == 4_500_000
+    assert stored[0].balance_paise == 5_700_000
+    assert stored[0].reference == "000000101001"
+    assert stored[0].description_raw == (
+        "NEFT/CR/SAL20261101/ACME TECHNOLOGIES PVT LTD"
+    )
+    assert stored[1].amount_paise == -25_050
+    assert stored[1].balance_paise == 5_674_950
+    assert stored[1].reference == "482915000002"
+
+
+def test_reupload_skips_every_row_and_does_not_change_transaction_count(
+    auth_client: TestClient,
+    db: Session,
+):
+    account_id = create_account(auth_client)
+    auth_headers = dict(auth_client.headers)
+    upload_fixture(auth_client, account_id, "bank_split.csv", auth_headers)
+    original_count = count_transactions(db, account_id)
+
+    response = upload_fixture(
+        auth_client,
+        account_id,
+        "bank_split.csv",
+        auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "rows_total": 11,
+        "rows_added": 0,
+        "rows_skipped": 11,
+    }
+    assert count_transactions(db, account_id) == original_count == 11
+
+
+def test_both_identical_occurrence_rows_are_imported(
+    auth_client: TestClient,
+    db: Session,
+):
+    account_id = create_account(auth_client)
+    response = upload_fixture(
+        auth_client,
+        account_id,
+        "bank_split.csv",
+        dict(auth_client.headers),
+    )
+    assert response.status_code == 200
+
+    occurrences = db.scalars(
+        select(TransactionModel).where(
+            TransactionModel.account_id == account_id,
+            TransactionModel.booked_date == date(2026, 11, 5),
+            TransactionModel.description_raw == "ATM/CASH WDL/PUNE KOTHRUD",
+        )
+    ).all()
+    assert len(occurrences) == 2
+    assert {row.balance_paise for row in occurrences} == {5_454_950, 5_254_950}
+
+
+def test_overlap_import_adds_only_new_rows(auth_client: TestClient):
+    account_id = create_account(auth_client)
+    auth_headers = dict(auth_client.headers)
+    original = upload_fixture(
+        auth_client,
+        account_id,
+        "bank_split.csv",
+        auth_headers,
+    )
+    assert original.status_code == 200
+
+    overlap = upload_fixture(
+        auth_client,
+        account_id,
+        "bank_split_overlap.csv",
+        auth_headers,
+    )
+
+    assert overlap.status_code == 200
+    assert overlap.json() == {
+        "rows_total": 5,
+        "rows_added": 2,
+        "rows_skipped": 3,
+    }
+
+
+def test_bad_date_reports_row_and_inserts_no_rows(
+    auth_client: TestClient,
+    db: Session,
+):
+    account_id = create_account(auth_client)
+
+    response = upload_fixture(
+        auth_client,
+        account_id,
+        "bad_date.csv",
+        dict(auth_client.headers),
+    )
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["errors"][0]["row"] == 2
+    assert count_transactions(db, account_id) == 0
+
+
+def test_missing_column_and_empty_file_return_422(auth_client: TestClient):
+    account_id = create_account(auth_client)
+    auth_headers = dict(auth_client.headers)
+
+    missing_column = upload_fixture(
+        auth_client,
+        account_id,
+        "missing_column.csv",
+        auth_headers,
+    )
+    assert missing_column.status_code == 422
+    assert "balance" in missing_column.json()["detail"]["message"]
+
+    empty = upload_fixture(auth_client, account_id, "empty.csv", auth_headers)
+    assert empty.status_code == 422
+    assert "empty" in empty.json()["detail"]["message"].lower()
+
+
+def test_unknown_format_lists_found_columns_and_supported_formats(
+    auth_client: TestClient,
+):
+    account_id = create_account(auth_client)
+    content = b"Txn Date,Description,Amount\n02-11-2026,x,10.00\n"
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={"file": ("unknown.csv", content, "text/csv")},
+    )
+
+    assert response.status_code == 422
+    message = response.json()["detail"]["message"]
+    assert "txn date" in message
+    assert "description" in message
+    assert "amount" in message
+    assert "bank_split" in message
+
+
+def test_wrong_extension_returns_422(auth_client: TestClient):
+    account_id = create_account(auth_client)
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={"file": ("bank.txt", b"not a csv", "text/plain")},
+    )
+
+    assert response.status_code == 422
+
+
+def test_another_users_account_returns_404(
+    auth_client: TestClient,
+    user_b_headers: dict[str, str],
+):
+    other_account_id = create_account(auth_client, headers=user_b_headers)
+
+    response = upload_fixture(
+        auth_client,
+        other_account_id,
+        "bank_split.csv",
+        dict(auth_client.headers),
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("250.50", 25050), ("0.10", 10), ("", 0)],
+)
+def test_to_paise_examples(text: str, expected: int):
+    assert to_paise(text) == expected
+
+
+def test_to_paise_rejects_garbage():
+    with pytest.raises(ValueError, match="Invalid amount"):
+        to_paise("abc")
+
+
+def test_parse_date_examples():
+    assert parse_date("02-11-2026", "%d-%m-%Y") == date(2026, 11, 2)
+    with pytest.raises(ValueError):
+        parse_date("32-11-2026", "%d-%m-%Y")
+
+
+def test_split_particulars_example():
+    text = "NEFT/CR/SAL20261101/ACME TECHNOLOGIES PVT LTD\nchq: 000000101001"
+
+    assert split_particulars(text) == (
+        "NEFT/CR/SAL20261101/ACME TECHNOLOGIES PVT LTD",
+        "000000101001",
+    )

@@ -81,12 +81,9 @@ def test_protected_route_rejects_missing_invalid_and_expired_tokens(
     assert invalid_token.status_code == 401
     assert invalid_token.json()["detail"] == "Could not validate credentials"
 
-    client.headers["Authorization"] = (
-        "Bearer "
-        + create_access_token(
-            {"sub": "1"},
-            expires_delta=timedelta(seconds=-1),
-        )
+    client.headers["Authorization"] = "Bearer " + create_access_token(
+        {"sub": "1"},
+        expires_delta=timedelta(seconds=-1),
     )
     expired_token = client.get("/accounts")
     assert expired_token.status_code == 401

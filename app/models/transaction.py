@@ -29,3 +29,4 @@ class TransactionModel(Base):
     balance_paise: Mapped[int | None]
     dedupe_hash: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    reference: Mapped[str | None] = mapped_column(index=True)

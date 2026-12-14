@@ -32,4 +32,3 @@ def authenticate(db: Session, email: EmailStr, password: str) -> UserModel | Non
     if not verify_password(password, user.password_hashed):
         return None
     return user
-

@@ -46,9 +46,7 @@ def auth_client(client):
         data={"username": USER_A["email"], "password": USER_A["password"]},
     )
     assert login.status_code == 200
-    client.headers.update(
-        {"Authorization": f"Bearer {login.json()['access_token']}"}
-    )
+    client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
     return client
 
 

@@ -7,7 +7,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.transaction import TransactionModel
+from app.services.importers.base import ParsedRow
 from app.services.importers.common import parse_date, split_particulars, to_paise
+from app.services.importers.registry import parse as parse_csv
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -212,6 +214,36 @@ def test_unknown_format_lists_found_columns_and_supported_formats(
     assert "description" in message
     assert "amount" in message
     assert "bank_split" in message
+
+
+def test_import_accepts_singular_withdrawal_column(auth_client: TestClient):
+    account_id = create_account(auth_client)
+    content = (
+        b"Date,Particulars,Withdrawal,Deposit,Balance\n"
+        b'02-11-2026,"UPI/603412345671/FRESH MART\nchq: 000000000123",250.50,,749.50\n'
+    )
+
+    assert parse_csv(content) == [
+        ParsedRow(
+            booked_date=date(2026, 11, 2),
+            amount_paise=-25_050,
+            description_raw="UPI/603412345671/FRESH MART",
+            balance_paise=74_950,
+            reference="000000000123",
+        )
+    ]
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={"file": ("statement.csv", content, "text/csv")},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "rows_total": 1,
+        "rows_added": 1,
+        "rows_skipped": 0,
+    }
 
 
 def test_wrong_extension_returns_422(auth_client: TestClient):

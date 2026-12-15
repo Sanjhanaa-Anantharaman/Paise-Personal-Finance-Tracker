@@ -30,6 +30,8 @@ def parse(content: bytes) -> list[ParsedRow]:
         raise ImportParseError("empty", []) from exc
 
     dataframe.columns = [str(column).strip().lower() for column in dataframe.columns]
+    if "withdrawal" in dataframe.columns and "withdrawals" not in dataframe.columns:
+        dataframe = dataframe.rename(columns={"withdrawal": "withdrawals"})
     missing_headers = BANK_SPLIT_REQUIRED_HEADERS - set(dataframe.columns)
     if missing_headers:
         missing = ", ".join(sorted(missing_headers))

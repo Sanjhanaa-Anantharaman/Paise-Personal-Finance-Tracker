@@ -10,6 +10,7 @@ class ParsedRow:
     description_raw: str
     balance_paise: int | None
     reference: str | None
+    merchant_clean: str | None = None
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,12 @@ from sqlalchemy.orm import Session
 
 from app.models.transaction import TransactionModel
 from app.services.importers.base import ParsedRow
-from app.services.importers.common import parse_date, split_particulars, to_paise
+from app.services.importers.common import (
+    extract_merchant,
+    parse_date,
+    split_particulars,
+    to_paise,
+)
 from app.services.importers.registry import parse as parse_csv
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -80,6 +85,7 @@ def test_import_happy_path_and_stored_values(
     assert stored[0].description_raw == (
         "NEFT/CR/SAL20261101/ACME TECHNOLOGIES PVT LTD"
     )
+    assert stored[0].merchant_clean == "ACME TECHNOLOGIES PVT LTD"
     assert stored[1].amount_paise == -25_050
     assert stored[1].balance_paise == 5_674_950
     assert stored[1].reference == "482915000002"
@@ -230,6 +236,7 @@ def test_import_accepts_singular_withdrawal_column(auth_client: TestClient):
             description_raw="UPI/603412345671/FRESH MART",
             balance_paise=74_950,
             reference="000000000123",
+            merchant_clean="FRESH MART",
         )
     ]
 
@@ -299,3 +306,40 @@ def test_split_particulars_example():
         "NEFT/CR/SAL20261101/ACME TECHNOLOGIES PVT LTD",
         "000000101001",
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            (
+                "UPI/DR/618492017432/SWIGGY LIMITED/swiggy@ybl/"
+                "ICIC0000123/419283746501"
+            ),
+            "SWIGGY LIMITED",
+        ),
+        (
+            (
+                "UPI/DR/618492017432/UDEMY INDIA / COURSERA/"
+                "udemy@ybl/ICIC0000123/419283746501"
+            ),
+            "UDEMY INDIA / COURSERA",
+        ),
+        (
+            (
+                "NEFT-AXISP00918273645-APEX SYSTEMS INDIA PVT LTD-"
+                "MONTHLY SALARY JUN"
+            ),
+            "APEX SYSTEMS INDIA PVT LTD",
+        ),
+        (
+            (
+                "CHG/DR/SMS ALERT CHARGES APR-JUN 2026 + GST 18%/"
+                "A/C 501001234567"
+            ),
+            "SMS ALERT CHARGES",
+        ),
+    ],
+)
+def test_extract_merchant_from_noisy_particulars(text: str, expected: str):
+    assert extract_merchant(text) == expected

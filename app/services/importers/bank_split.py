@@ -10,7 +10,12 @@ from app.services.importers.base import (
     ParsedRow,
     RowError,
 )
-from app.services.importers.common import parse_date, split_particulars, to_paise
+from app.services.importers.common import (
+    extract_merchant,
+    parse_date,
+    split_particulars,
+    to_paise,
+)
 
 
 def parse(content: bytes) -> list[ParsedRow]:
@@ -55,6 +60,7 @@ def parse(content: bytes) -> list[ParsedRow]:
                     description_raw=description_raw,
                     balance_paise=to_paise(row["balance"]),
                     reference=reference,
+                    merchant_clean=extract_merchant(description_raw),
                 )
             )
         except ValueError as exc:

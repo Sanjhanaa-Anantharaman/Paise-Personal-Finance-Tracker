@@ -125,6 +125,31 @@ def test_import_preserves_particulars_and_stores_balance_separately(
     assert transaction.balance_paise != transaction.amount_paise
 
 
+def test_noisy_particulars_keep_raw_text_and_store_clean_merchant_separately(
+    auth_client: TestClient,
+    db: Session,
+):
+    account_id = create_account(auth_client)
+    particulars = (
+        "UPI/DR/618492017432/UDEMY INDIA / COURSERA/"
+        "udemy@ybl/ICIC0000123/419283746501"
+    )
+    content = (
+        b"Date,Particulars,Withdrawal,Deposit,Balance\n"
+        + f'02-11-2026,"{particulars}",250.50,,249749.50\n'.encode()
+    )
+
+    response = upload_csv(auth_client, account_id, content)
+
+    assert response.status_code == 200
+    transaction = db.scalar(
+        select(TransactionModel).where(TransactionModel.account_id == account_id)
+    )
+    assert transaction is not None
+    assert transaction.description_raw == particulars
+    assert transaction.merchant_clean == "UDEMY INDIA / COURSERA"
+
+
 def test_invalid_rows_are_rejected(auth_client: TestClient):
     account_id = create_account(auth_client)
     content = (FIXTURES / "bad_date.csv").read_bytes()

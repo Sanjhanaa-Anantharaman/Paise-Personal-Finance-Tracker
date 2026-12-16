@@ -39,6 +39,7 @@ def import_rows(
                 booked_date=row.booked_date,
                 amount_paise=row.amount_paise,
                 description_raw=row.description_raw,
+                merchant_clean=row.merchant_clean,
                 balance_paise=row.balance_paise,
                 reference=row.reference,
                 dedupe_hash=dedupe_hash,

@@ -1,0 +1,14 @@
+Actual / Predicted,Education,Entertainment,Financial Charges,Food & Dining,Groceries,Healthcare,Housing & Utilities,Income,Other,Shopping,Transfers,Transport,Uncategorized
+Education,9,0,0,0,0,0,0,0,0,0,0,0,0
+Entertainment,0,12,0,0,0,0,0,0,0,0,0,0,0
+Financial Charges,0,0,11,0,0,0,0,0,0,0,0,0,0
+Food & Dining,0,0,0,11,0,0,0,0,0,0,0,0,0
+Groceries,0,0,0,0,6,0,0,0,0,0,0,0,0
+Healthcare,0,0,0,0,0,13,0,0,0,0,0,0,0
+Housing & Utilities,0,0,0,0,0,0,12,0,0,0,0,0,0
+Income,0,0,0,0,0,0,0,9,0,0,0,0,0
+Other,0,0,0,0,0,0,0,0,8,0,0,0,0
+Shopping,0,0,0,0,0,0,0,0,0,7,0,0,0
+Transfers,0,0,0,0,0,0,0,0,0,0,13,0,0
+Transport,0,0,0,0,0,0,0,0,0,0,0,9,0
+Uncategorized,0,0,0,0,0,0,0,0,0,0,0,0,0

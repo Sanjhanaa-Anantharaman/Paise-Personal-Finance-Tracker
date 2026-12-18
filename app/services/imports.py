@@ -1,10 +1,12 @@
 import hashlib
 from collections import Counter
 
+from sklearn.pipeline import Pipeline
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.ml.predictor import predict_category
 from app.models.transaction import TransactionModel
 from app.services.importers.base import ParsedRow
 
@@ -13,7 +15,8 @@ def import_rows(
     db: Session,
     account_id: int,
     rows: list[ParsedRow],
-) -> tuple[int, int]:
+    model: Pipeline,
+) -> tuple[int, int, list[TransactionModel]]:
     seen = Counter()
     fingerprints = []
     for row in rows:
@@ -33,20 +36,28 @@ def import_rows(
     )
     try:
         existing_hashes = set(db.scalars(stmt).all())
-        new_transactions = [
-            TransactionModel(
-                account_id=account_id,
-                booked_date=row.booked_date,
-                amount_paise=row.amount_paise,
-                description_raw=row.description_raw,
-                merchant_clean=row.merchant_clean,
-                balance_paise=row.balance_paise,
-                reference=row.reference,
-                dedupe_hash=dedupe_hash,
+        new_transactions = []
+        for row, dedupe_hash in fingerprints:
+            if dedupe_hash in existing_hashes:
+                continue
+            prediction = predict_category(model, row.description_raw)
+            new_transactions.append(
+                TransactionModel(
+                    account_id=account_id,
+                    booked_date=row.booked_date,
+                    amount_paise=row.amount_paise,
+                    description_raw=row.description_raw,
+                    merchant_clean=row.merchant_clean,
+                    predicted_category=prediction["predicted_category"],
+                    corrected_category=None,
+                    confidence=prediction["confidence"],
+                    needs_review=prediction["needs_review"],
+                    category_source=prediction["source"],
+                    balance_paise=row.balance_paise,
+                    reference=row.reference,
+                    dedupe_hash=dedupe_hash,
+                )
             )
-            for row, dedupe_hash in fingerprints
-            if dedupe_hash not in existing_hashes
-        ]
         db.add_all(new_transactions)
         db.commit()
     except SQLAlchemyError:
@@ -54,4 +65,4 @@ def import_rows(
         raise
 
     added = len(new_transactions)
-    return added, len(rows) - added
+    return added, len(rows) - added, new_transactions

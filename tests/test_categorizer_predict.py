@@ -1,5 +1,6 @@
 import pytest
 
+from app.ml.predictor import predict_category
 from src.categorizer.predict import categorize_transaction
 
 
@@ -13,6 +14,53 @@ class StubModel:
     def predict_proba(self, narrations: list[str]) -> list[list[float]]:
         self.seen = narrations
         return [self.probabilities]
+
+    def predict(self, narrations: list[str]) -> list[str]:
+        self.seen = narrations
+        return [self.classes_[self.probabilities.index(max(self.probabilities))]]
+
+
+def test_predict_category_returns_rule_match_without_model_confidence():
+    model = StubModel([0.1, 0.9])
+
+    result = predict_category(model, "UPI/DR/123456/SWIGGY")
+
+    assert result == {
+        "predicted_category": "Food",
+        "confidence": None,
+        "needs_review": False,
+        "source": "rule",
+    }
+    assert model.seen is None
+
+
+def test_predict_category_returns_ml_prediction_and_probability():
+    model = StubModel([0.8, 0.2])
+
+    result = predict_category(model, "UNKNOWN/STORE/123456789")
+
+    assert result == {
+        "predicted_category": "Food & Dining",
+        "confidence": 0.8,
+        "needs_review": False,
+        "source": "ml",
+    }
+    assert model.seen == ["unknown store"]
+
+
+def test_predict_category_abstains_below_threshold():
+    result = predict_category(
+        StubModel([0.6, 0.4]),
+        "unknown merchant",
+        confidence_threshold=0.65,
+    )
+
+    assert result == {
+        "predicted_category": "Food & Dining",
+        "confidence": 0.6,
+        "needs_review": True,
+        "source": "ml",
+    }
 
 
 def test_rules_take_precedence_over_model_prediction():
@@ -36,7 +84,7 @@ def test_confident_model_prediction_uses_cleaned_particulars():
 def test_low_confidence_returns_uncategorized():
     model = StubModel([0.6, 0.4])
 
-    result = categorize_transaction("unknown merchant", model)
+    result = categorize_transaction("unknown merchant", model, 0.65)
 
     assert result == "Uncategorized"
 

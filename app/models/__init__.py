@@ -1,1 +1,1 @@
-from app.models import account, category, transaction, user  # noqa: F401
+from app.models import account, budget, category, transaction, user  # noqa: F401

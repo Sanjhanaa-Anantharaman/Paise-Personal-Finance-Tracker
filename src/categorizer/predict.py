@@ -3,13 +3,18 @@ from pathlib import Path
 from joblib import load
 from sklearn.pipeline import Pipeline
 
-from src.categorizer.clean_text import clean_narration
-from src.categorizer.rules import categorize_by_rules
+from app.ml.predictor import (
+    DEFAULT_CONFIDENCE_THRESHOLD,
+    UNCATEGORIZED,
+    predict_category,
+)
 
-DEFAULT_CONFIDENCE_THRESHOLD = 0.65
-UNCATEGORIZED = "Uncategorized"
 DEFAULT_MODEL_PATH = (
-    Path(__file__).resolve().parents[2] / "models" / "transaction_categorizer.joblib"
+    Path(__file__).resolve().parents[2]
+    / "app"
+    / "ml"
+    / "artifacts"
+    / "transaction_model.joblib"
 )
 
 
@@ -29,19 +34,7 @@ def categorize_transaction(
     model: Pipeline,
     confidence_threshold: float = DEFAULT_CONFIDENCE_THRESHOLD,
 ) -> str:
-    if not 0 <= confidence_threshold <= 1:
-        raise ValueError("confidence_threshold must be between 0 and 1")
-
-    cleaned = clean_narration(particulars)
-    if not cleaned:
+    result = predict_category(model, particulars, confidence_threshold)
+    if result["needs_review"]:
         return UNCATEGORIZED
-
-    rule_category = categorize_by_rules(cleaned)
-    if rule_category != UNCATEGORIZED:
-        return rule_category
-
-    probabilities = model.predict_proba([cleaned])[0]
-    best_index = max(range(len(probabilities)), key=lambda index: probabilities[index])
-    if probabilities[best_index] >= confidence_threshold:
-        return str(model.classes_[best_index])
-    return UNCATEGORIZED
+    return result["predicted_category"]

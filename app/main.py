@@ -1,21 +1,42 @@
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from joblib import load
+from sklearn.pipeline import Pipeline
 
 from app.api.accounts import router as accounts_router
+from app.api.analytics import router as analytics_router
 from app.api.auth import router as auth_router
+from app.api.budgets import router as budgets_router
 from app.api.imports import router as imports_router
 from app.api.transactions import router as transactions_router
 
+MODEL_PATH = Path(__file__).parent / "ml" / "artifacts" / "transaction_model.joblib"
+
 
 @asynccontextmanager
-async def lifespan(app):
-    yield
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    model = load(MODEL_PATH)
+    if not isinstance(model, Pipeline) or not all(
+        callable(getattr(model, method, None))
+        for method in ("predict", "predict_proba")
+    ):
+        raise TypeError(f"Model at {MODEL_PATH} is not a usable classifier pipeline")
+
+    app.state.transaction_model = model
+    try:
+        yield
+    finally:
+        app.state.transaction_model = None
 
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(accounts_router)
+app.include_router(analytics_router)
+app.include_router(budgets_router)
 app.include_router(imports_router)
 app.include_router(transactions_router)
 

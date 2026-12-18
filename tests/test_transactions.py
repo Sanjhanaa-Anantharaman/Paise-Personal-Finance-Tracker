@@ -9,6 +9,17 @@ from app.models.user import UserModel
 from app.schemas.account import AccountCreate
 from app.schemas.transaction import TransactionCreate
 from app.services import accounts, transactions
+from src.categorizer.predict import load_model
+
+TEST_MODEL = load_model()
+
+
+class LowConfidenceModel:
+    def predict(self, particulars: list[str]) -> list[str]:
+        return ["Housing & Utilities"]
+
+    def predict_proba(self, particulars: list[str]) -> list[list[float]]:
+        return [[0.40, 0.35, 0.25]]
 
 
 def create_user(db: Session, email: str) -> UserModel:
@@ -35,6 +46,7 @@ def create_transaction(
             amount_paise=amount_paise,
             description_raw=description_raw,
         ),
+        TEST_MODEL,
     )
 
 
@@ -52,9 +64,9 @@ def test_create_checks_account_ownership_and_builds_dedupe_hash(db: Session):
         description_raw="Coffee",
     )
 
-    assert transactions.create(db, other_user.id, account.id, data) is None
+    assert transactions.create(db, other_user.id, account.id, data, TEST_MODEL) is None
 
-    transaction = transactions.create(db, owner.id, account.id, data)
+    transaction = transactions.create(db, owner.id, account.id, data, TEST_MODEL)
     assert transaction is not None
     assert (
         transaction.dedupe_hash
@@ -63,6 +75,34 @@ def test_create_checks_account_ownership_and_builds_dedupe_hash(db: Session):
     assert transactions.get(db, owner.id, transaction.id) is not None
     assert transactions.get(db, other_user.id, transaction.id) is None
     assert transactions.set_category(db, other_user.id, transaction.id, None) is None
+
+
+def test_low_confidence_prediction_is_saved_for_review(db: Session):
+    owner = create_user(db, "review@example.com")
+    account = accounts.create(
+        db,
+        owner.id,
+        AccountCreate(name="Checking", bank_name="Example Bank"),
+    )
+
+    transaction = transactions.create(
+        db,
+        owner.id,
+        account.id,
+        TransactionCreate(
+            booked_date=date(2026, 12, 8),
+            amount_paise=-1250,
+            description_raw="unrecognized merchant",
+        ),
+        LowConfidenceModel(),
+    )
+
+    assert transaction is not None
+    assert transaction.predicted_category == "Housing & Utilities"
+    assert transaction.corrected_category is None
+    assert transaction.confidence == 0.4
+    assert transaction.needs_review is True
+    assert transaction.category == "Uncategorized"
 
 
 def test_list_filters_orders_and_paginates_owned_transactions(db: Session):
@@ -176,7 +216,7 @@ def test_transaction_api_routes_and_filters(
         json={
             "booked_date": "2026-12-01",
             "amount_paise": -100,
-            "description_raw": "First",
+            "description_raw": "UPI SWIGGY ORDER",
         },
     )
     second = client.post(
@@ -196,6 +236,14 @@ def test_transaction_api_routes_and_filters(
         },
     )
     assert first.status_code == second.status_code == third.status_code == 201
+    first_prediction = first.json()
+    assert first_prediction["particulars"] == "UPI SWIGGY ORDER"
+    assert first_prediction["predicted_category"] == "Food"
+    assert first_prediction["corrected_category"] is None
+    assert first_prediction["category"] == "Food"
+    assert first_prediction["confidence"] is None
+    assert first_prediction["needs_review"] is False
+    assert first_prediction["category_source"] == "rule"
     first_id = first.json()["id"]
     second_id = second.json()["id"]
     third_id = third.json()["id"]
@@ -213,6 +261,8 @@ def test_transaction_api_routes_and_filters(
     )
     assert patched.status_code == 200
     assert patched.json()["category_source"] == "user"
+    assert patched.json()["corrected_category"] == "Food"
+    assert patched.json()["category"] == "Food"
 
     client.headers.update(user_b_headers)
     other_transaction_response = client.post(
@@ -246,6 +296,8 @@ def test_transaction_api_routes_and_filters(
     fetched = client.get(f"/transactions/{second_id}")
     assert fetched.status_code == 200
     assert fetched.json()["id"] == second_id
+    assert fetched.json()["corrected_category"] == "Food"
+    assert fetched.json()["category"] == "Food"
     assert client.get(f"/transactions/{other_transaction_id}").status_code == 404
     assert (
         client.patch(
@@ -259,8 +311,13 @@ def test_transaction_api_routes_and_filters(
 def test_users_cannot_read_or_change_each_others_accounts_and_transactions(
     auth_client: TestClient,
     user_b_headers: dict[str, str],
+    db: Session,
 ):
     client = auth_client
+    user_a = db.query(UserModel).filter_by(email="user-a@example.com").one()
+    travel = CategoryModel(user_id=user_a.id, name="Travel")
+    db.add(travel)
+    db.commit()
     account_response = client.post(
         "/accounts",
         json={"name": "Checking", "bank_name": "Example Bank"},
@@ -272,11 +329,17 @@ def test_users_cannot_read_or_change_each_others_accounts_and_transactions(
         json={
             "booked_date": "2026-12-07",
             "amount_paise": -1250,
-            "description_raw": "Coffee",
+            "description_raw": "UPI SWIGGY ORDER",
         },
     )
     assert transaction_response.status_code == 201
     transaction_id = transaction_response.json()["id"]
+    correction = client.patch(
+        f"/transactions/{transaction_id}",
+        json={"category_id": travel.id},
+    )
+    assert correction.status_code == 200
+    assert correction.json()["corrected_category"] == "Travel"
 
     user_a_authorization = client.headers["Authorization"]
     client.headers.update(user_b_headers)
@@ -299,3 +362,61 @@ def test_users_cannot_read_or_change_each_others_accounts_and_transactions(
     account_after_attempts = client.get(f"/accounts/{account['id']}")
     assert account_after_attempts.status_code == 200
     assert account_after_attempts.json() == account
+    transaction_after_attempts = client.get(f"/transactions/{transaction_id}")
+    assert transaction_after_attempts.status_code == 200
+    assert transaction_after_attempts.json()["corrected_category"] == "Travel"
+    assert transaction_after_attempts.json()["category"] == "Travel"
+
+
+def test_batch_ingest_returns_rule_and_low_confidence_predictions(
+    auth_client: TestClient,
+):
+    account_response = auth_client.post(
+        "/accounts",
+        json={"name": "Checking", "bank_name": "Example Bank"},
+    )
+    assert account_response.status_code == 201
+    account_id = account_response.json()["id"]
+    auth_client.app.state.transaction_model = LowConfidenceModel()
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/transactions/batch",
+        json={
+            "transactions": [
+                {
+                    "booked_date": "2026-12-10",
+                    "amount_paise": -1200,
+                    "particulars": "UPI SWIGGY ORDER 12345",
+                },
+                {
+                    "booked_date": "2026-12-11",
+                    "amount_paise": -2500,
+                    "particulars": "AMAZON PURCHASE",
+                },
+                {
+                    "booked_date": "2026-12-12",
+                    "amount_paise": -5000,
+                    "particulars": "ELECTRICITY BILL",
+                },
+            ]
+        },
+    )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["message"] == "Transactions imported"
+    transactions_json = payload["transactions"]
+    assert len(transactions_json) == 3
+    assert [
+        (transaction["predicted_category"], transaction["category"])
+        for transaction in transactions_json
+    ] == [
+        ("Food", "Food"),
+        ("Shopping", "Shopping"),
+        ("Housing & Utilities", "Uncategorized"),
+    ]
+    assert transactions_json[0]["particulars"] == "UPI SWIGGY ORDER 12345"
+    assert transactions_json[0]["confidence"] is None
+    assert transactions_json[0]["needs_review"] is False
+    assert transactions_json[2]["confidence"] == 0.4
+    assert transactions_json[2]["needs_review"] is True

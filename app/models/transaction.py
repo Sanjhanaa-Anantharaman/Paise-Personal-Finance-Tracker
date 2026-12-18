@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, Index, UniqueConstraint, func
+from sqlalchemy import ForeignKey, Index, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -22,6 +22,14 @@ class TransactionModel(Base):
     amount_paise: Mapped[int]
     description_raw: Mapped[str]
     merchant_clean: Mapped[str | None]
+    predicted_category: Mapped[str | None]
+    corrected_category: Mapped[str | None]
+    confidence: Mapped[float | None]
+    needs_review: Mapped[bool] = mapped_column(
+        default=False,
+        server_default=false(),
+        nullable=False,
+    )
     category_id: Mapped[int | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), index=True
     )
@@ -30,3 +38,11 @@ class TransactionModel(Base):
     dedupe_hash: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     reference: Mapped[str | None] = mapped_column(index=True)
+
+    @property
+    def category(self) -> str | None:
+        if self.corrected_category is not None:
+            return self.corrected_category
+        if self.needs_review:
+            return "Uncategorized"
+        return self.predicted_category

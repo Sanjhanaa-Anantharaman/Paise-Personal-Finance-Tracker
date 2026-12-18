@@ -51,6 +51,21 @@ def count_transactions(db: Session, account_id: int) -> int:
     )
 
 
+def assert_import_result(
+    response,
+    rows_total: int,
+    rows_added: int,
+    rows_skipped: int,
+) -> dict:
+    payload = response.json()
+    assert payload["message"] == "Transactions imported"
+    assert payload["rows_total"] == rows_total
+    assert payload["rows_added"] == rows_added
+    assert payload["rows_skipped"] == rows_skipped
+    assert len(payload["transactions"]) == rows_added
+    return payload
+
+
 def test_import_happy_path_and_stored_values(
     auth_client: TestClient,
     db: Session,
@@ -66,11 +81,15 @@ def test_import_happy_path_and_stored_values(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "rows_total": 11,
-        "rows_added": 11,
-        "rows_skipped": 0,
-    }
+    payload = assert_import_result(response, 11, 11, 0)
+    first_response_transaction = payload["transactions"][0]
+    assert first_response_transaction["id"]
+    assert first_response_transaction["particulars"] == (
+        "NEFT/CR/SAL20261101/ACME TECHNOLOGIES PVT LTD"
+    )
+    assert "predicted_category" in first_response_transaction
+    assert "confidence" in first_response_transaction
+    assert "needs_review" in first_response_transaction
 
     stored = db.scalars(
         select(TransactionModel)
@@ -108,11 +127,7 @@ def test_reupload_skips_every_row_and_does_not_change_transaction_count(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "rows_total": 11,
-        "rows_added": 0,
-        "rows_skipped": 11,
-    }
+    assert_import_result(response, 11, 0, 11)
     assert count_transactions(db, account_id) == original_count == 11
 
 
@@ -159,11 +174,7 @@ def test_overlap_import_adds_only_new_rows(auth_client: TestClient):
     )
 
     assert overlap.status_code == 200
-    assert overlap.json() == {
-        "rows_total": 5,
-        "rows_added": 2,
-        "rows_skipped": 3,
-    }
+    assert_import_result(overlap, 5, 2, 3)
 
 
 def test_bad_date_reports_row_and_inserts_no_rows(
@@ -246,11 +257,32 @@ def test_import_accepts_singular_withdrawal_column(auth_client: TestClient):
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "rows_total": 1,
-        "rows_added": 1,
-        "rows_skipped": 0,
-    }
+    assert_import_result(response, 1, 1, 0)
+
+
+def test_import_response_includes_rule_prediction_and_effective_category(
+    auth_client: TestClient,
+):
+    account_id = create_account(auth_client)
+    content = (
+        b"Date,Particulars,Withdrawal,Deposit,Balance\n"
+        b"02-11-2026,UPI/DR/618492017432/SWIGGY LIMITED,20.00,,980.00\n"
+    )
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={"file": ("swiggy.csv", content, "text/csv")},
+    )
+
+    assert response.status_code == 200
+    transaction = assert_import_result(response, 1, 1, 0)["transactions"][0]
+    assert transaction["particulars"] == "UPI/DR/618492017432/SWIGGY LIMITED"
+    assert transaction["predicted_category"] == "Food"
+    assert transaction["corrected_category"] is None
+    assert transaction["category"] == "Food"
+    assert transaction["confidence"] is None
+    assert transaction["needs_review"] is False
+    assert transaction["category_source"] == "rule"
 
 
 def test_wrong_extension_returns_422(auth_client: TestClient):

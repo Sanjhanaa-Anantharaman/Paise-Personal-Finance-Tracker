@@ -1,12 +1,14 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user_id
 from app.db.base import get_db
 from app.schemas.transaction import (
+    TransactionBatchCreate,
+    TransactionBatchRead,
     TransactionCategoryUpdate,
     TransactionCreate,
     TransactionRead,
@@ -24,16 +26,50 @@ router = APIRouter(tags=["transactions"])
 def create_transaction(
     account_id: int,
     data: TransactionCreate,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     user_id: Annotated[int, Depends(get_current_user_id)],
 ):
-    transaction = transactions.create(db, user_id, account_id, data)
+    transaction = transactions.create(
+        db,
+        user_id,
+        account_id,
+        data,
+        request.app.state.transaction_model,
+    )
     if transaction is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Account not found",
         )
     return transaction
+
+
+@router.post(
+    "/accounts/{account_id}/transactions/batch",
+    response_model=TransactionBatchRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_transactions(
+    account_id: int,
+    data: TransactionBatchCreate,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    user_id: Annotated[int, Depends(get_current_user_id)],
+) -> TransactionBatchRead:
+    created = transactions.create_many(
+        db,
+        user_id,
+        account_id,
+        data.transactions,
+        request.app.state.transaction_model,
+    )
+    if created is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Account not found",
+        )
+    return TransactionBatchRead(transactions=created)
 
 
 @router.get("/transactions", response_model=list[TransactionRead])

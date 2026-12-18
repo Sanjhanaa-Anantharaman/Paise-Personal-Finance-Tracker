@@ -23,15 +23,15 @@ TF-IDF + LR,Other,1.000000,1.000000
 TF-IDF + LR,Shopping,1.000000,1.000000
 TF-IDF + LR,Transfers,1.000000,1.000000
 TF-IDF + LR,Transport,1.000000,1.000000
-Hybrid,Education,1.000000,0.555556
-Hybrid,Entertainment,1.000000,0.583333
-Hybrid,Financial Charges,1.000000,0.727273
-Hybrid,Food & Dining,1.000000,0.727273
-Hybrid,Groceries,1.000000,0.500000
-Hybrid,Healthcare,1.000000,0.307692
-Hybrid,Housing & Utilities,1.000000,0.500000
-Hybrid,Income,1.000000,0.666667
-Hybrid,Other,1.000000,0.500000
-Hybrid,Shopping,1.000000,0.857143
+Hybrid,Education,1.000000,1.000000
+Hybrid,Entertainment,1.000000,1.000000
+Hybrid,Financial Charges,1.000000,1.000000
+Hybrid,Food & Dining,1.000000,1.000000
+Hybrid,Groceries,1.000000,1.000000
+Hybrid,Healthcare,1.000000,1.000000
+Hybrid,Housing & Utilities,1.000000,1.000000
+Hybrid,Income,1.000000,1.000000
+Hybrid,Other,1.000000,1.000000
+Hybrid,Shopping,1.000000,1.000000
 Hybrid,Transfers,1.000000,1.000000
-Hybrid,Transport,1.000000,0.777778
+Hybrid,Transport,1.000000,1.000000

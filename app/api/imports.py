@@ -1,6 +1,14 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user_id
@@ -19,6 +27,7 @@ router = APIRouter(prefix="/accounts", tags=["imports"])
 async def import_account_file(
     account_id: int,
     file: Annotated[UploadFile, File()],
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
     user_id: Annotated[int, Depends(get_current_user_id)],
 ) -> ImportResult:
@@ -54,9 +63,15 @@ async def import_account_file(
             },
         ) from exc
 
-    rows_added, rows_skipped = imports.import_rows(db, account_id, rows)
+    rows_added, rows_skipped, imported_transactions = imports.import_rows(
+        db,
+        account_id,
+        rows,
+        request.app.state.transaction_model,
+    )
     return ImportResult(
         rows_total=len(rows),
         rows_added=rows_added,
         rows_skipped=rows_skipped,
+        transactions=imported_transactions,
     )

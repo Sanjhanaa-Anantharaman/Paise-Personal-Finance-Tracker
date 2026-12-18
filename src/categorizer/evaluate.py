@@ -10,12 +10,12 @@ from sklearn.metrics import (
     precision_recall_fscore_support,
 )
 
-from src.categorizer.predict import (
+from app.ml.predictor import (
     DEFAULT_CONFIDENCE_THRESHOLD,
     UNCATEGORIZED,
-    categorize_transaction,
+    predict_category,
 )
-from src.categorizer.rules import categorize_by_rules
+from app.ml.rules import categorize_by_rules
 from src.categorizer.train import build_model, load_training_data
 
 CATEGORY_ALIASES = {"Food": "Food & Dining"}
@@ -99,8 +99,15 @@ def evaluate_models(
         "Rules": [categorize_by_rules(text) for text in test_particulars],
         "TF-IDF + LR": [str(label) for label in model.predict(test_particulars)],
         "Hybrid": [
-            categorize_transaction(text, model, confidence_threshold)
+            (
+                UNCATEGORIZED
+                if prediction["needs_review"]
+                else prediction["predicted_category"]
+            )
             for text in test_particulars
+            for prediction in [
+                predict_category(model, text, confidence_threshold)
+            ]
         ],
     }
     results = {
@@ -134,7 +141,7 @@ def _write_results(
     categories: list[str],
 ) -> None:
     with (output_dir / "results.csv").open("w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file)
+        writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["Model", "Accuracy", "Macro-F1", "Coverage"])
         for model_name in MODEL_NAMES:
             result = results[model_name]
@@ -150,7 +157,7 @@ def _write_results(
     with (output_dir / "per_category_metrics.csv").open(
         "w", encoding="utf-8", newline=""
     ) as file:
-        writer = csv.writer(file)
+        writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["Model", "Category", "Precision", "Recall"])
         for model_name in MODEL_NAMES:
             for category in categories:
@@ -169,7 +176,7 @@ def _write_confusion_matrix(
     labels = sorted(set(categories) | set(predictions) | {UNCATEGORIZED})
     matrix = confusion_matrix(actual, predictions, labels=labels)
     with path.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file)
+        writer = csv.writer(file, lineterminator="\n")
         writer.writerow(["Actual / Predicted", *labels])
         for category, counts in zip(labels, matrix, strict=True):
             writer.writerow([category, *counts])

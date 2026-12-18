@@ -72,17 +72,28 @@ def count_transactions(db: Session, account_id: int) -> int:
     )
 
 
+def assert_import_result(
+    response,
+    rows_total: int,
+    rows_added: int,
+    rows_skipped: int,
+) -> dict:
+    payload = response.json()
+    assert payload["message"] == "Transactions imported"
+    assert payload["rows_total"] == rows_total
+    assert payload["rows_added"] == rows_added
+    assert payload["rows_skipped"] == rows_skipped
+    assert len(payload["transactions"]) == rows_added
+    return payload
+
+
 def test_imports_synthetic_600_row_csv(auth_client: TestClient, db: Session):
     account_id = create_account(auth_client)
 
     response = upload_csv(auth_client, account_id, make_synthetic_csv())
 
     assert response.status_code == 200
-    assert response.json() == {
-        "rows_total": 600,
-        "rows_added": 600,
-        "rows_skipped": 0,
-    }
+    assert_import_result(response, 600, 600, 0)
     assert count_transactions(db, account_id) == 600
 
 
@@ -174,11 +185,7 @@ def test_reupload_prevents_duplicate_transactions(
     second = upload_csv(auth_client, account_id, content)
 
     assert second.status_code == 200
-    assert second.json() == {
-        "rows_total": 600,
-        "rows_added": 0,
-        "rows_skipped": 600,
-    }
+    assert_import_result(second, 600, 0, 600)
     assert count_transactions(db, account_id) == 600
 
 

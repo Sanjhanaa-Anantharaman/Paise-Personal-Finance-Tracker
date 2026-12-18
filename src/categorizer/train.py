@@ -9,7 +9,15 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 from sklearn.pipeline import Pipeline
 
-from src.categorizer.clean_text import clean_narration
+from app.ml.preprocessing import preprocess_text
+
+DEFAULT_MODEL_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "app"
+    / "ml"
+    / "artifacts"
+    / "transaction_model.joblib"
+)
 
 
 def load_training_data(
@@ -41,7 +49,7 @@ def load_training_data(
 
         for row_number, row in enumerate(reader, start=2):
             date_text = (row.get(headers["date"]) or "").strip()
-            narration = clean_narration(row.get(text_header) or "")
+            narration = preprocess_text(row.get(text_header) or "")
             category = (row.get(headers["category"]) or "").strip()
             if not date_text or not narration or not category:
                 raise ValueError(
@@ -135,7 +143,7 @@ def main() -> None:
     parser.add_argument(
         "--model-output",
         type=Path,
-        default=Path("models/transaction_categorizer.joblib"),
+        default=DEFAULT_MODEL_PATH,
     )
     parser.add_argument("--test-fraction", type=float, default=0.2)
     args = parser.parse_args()

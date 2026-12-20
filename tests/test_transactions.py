@@ -200,7 +200,8 @@ def test_transaction_api_routes_and_filters(
         f"/accounts/{account_id}/transactions",
         json={"booked_date": "2026-12-01", "description_raw": "Missing amount"},
     )
-    assert missing_field.status_code == 422
+    assert missing_field.status_code == 400
+    assert missing_field.json()["error"]["code"] == "INVALID_REQUEST"
     other_account_create = client.post(
         f"/accounts/{other_account_id}/transactions",
         json={

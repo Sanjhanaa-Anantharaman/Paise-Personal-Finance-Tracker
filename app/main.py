@@ -3,9 +3,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from joblib import load
 from sklearn.pipeline import Pipeline
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.accounts import router as accounts_router
 from app.api.analytics import router as analytics_router
@@ -14,6 +16,16 @@ from app.api.budgets import router as budgets_router
 from app.api.categories import router as categories_router
 from app.api.imports import router as imports_router
 from app.api.transactions import router as transactions_router
+from app.utils.errors import (
+    http_exception_handler,
+    unhandled_exception_handler,
+    upload_validation_exception_handler,
+    validation_exception_handler,
+)
+from app.utils.file_validation import UploadValidationError
+from app.utils.logger import configure_logging
+
+configure_logging()
 
 MODEL_PATH = Path(__file__).parent / "ml" / "artifacts" / "transaction_model.joblib"
 
@@ -35,6 +47,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(UploadValidationError, upload_validation_exception_handler)
+app.add_exception_handler(Exception, unhandled_exception_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[

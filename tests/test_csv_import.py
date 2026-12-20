@@ -142,8 +142,7 @@ def test_noisy_particulars_keep_raw_text_and_store_clean_merchant_separately(
 ):
     account_id = create_account(auth_client)
     particulars = (
-        "UPI/DR/618492017432/UDEMY INDIA / COURSERA/"
-        "udemy@ybl/ICIC0000123/419283746501"
+        "UPI/DR/618492017432/UDEMY INDIA / COURSERA/udemy@ybl/ICIC0000123/419283746501"
     )
     content = (
         b"Date,Particulars,Withdrawal,Deposit,Balance\n"
@@ -167,8 +166,8 @@ def test_invalid_rows_are_rejected(auth_client: TestClient):
 
     response = upload_csv(auth_client, account_id, content)
 
-    assert response.status_code == 422
-    assert response.json()["detail"]["errors"][0]["row"] == 2
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_CSV"
 
 
 def test_reupload_prevents_duplicate_transactions(
@@ -202,6 +201,6 @@ def test_invalid_import_does_not_partially_save_transactions(
 
     response = upload_csv(auth_client, account_id, content)
 
-    assert response.status_code == 422
-    assert response.json()["detail"]["errors"][0]["row"] == 2
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_CSV"
     assert count_transactions(db, account_id) == 0

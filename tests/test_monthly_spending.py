@@ -110,4 +110,5 @@ def test_monthly_spending_validates_month(auth_client: TestClient):
         params={"year": 2026, "month": 13},
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_REQUEST"

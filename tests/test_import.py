@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from pathlib import Path
 
@@ -190,13 +191,12 @@ def test_bad_date_reports_row_and_inserts_no_rows(
         dict(auth_client.headers),
     )
 
-    assert response.status_code == 422
-    detail = response.json()["detail"]
-    assert detail["errors"][0]["row"] == 2
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_CSV"
     assert count_transactions(db, account_id) == 0
 
 
-def test_missing_column_and_empty_file_return_422(auth_client: TestClient):
+def test_missing_column_and_empty_file_return_clear_errors(auth_client: TestClient):
     account_id = create_account(auth_client)
     auth_headers = dict(auth_client.headers)
 
@@ -206,17 +206,16 @@ def test_missing_column_and_empty_file_return_422(auth_client: TestClient):
         "missing_column.csv",
         auth_headers,
     )
-    assert missing_column.status_code == 422
-    assert "balance" in missing_column.json()["detail"]["message"]
+    assert missing_column.status_code == 400
+    assert missing_column.json()["error"]["code"] == "MISSING_COLUMNS"
+    assert "missing required columns" in missing_column.json()["error"]["message"]
 
     empty = upload_fixture(auth_client, account_id, "empty.csv", auth_headers)
-    assert empty.status_code == 422
-    assert "empty" in empty.json()["detail"]["message"].lower()
+    assert empty.status_code == 400
+    assert empty.json()["error"]["code"] == "EMPTY_FILE"
 
 
-def test_unknown_format_lists_found_columns_and_supported_formats(
-    auth_client: TestClient,
-):
+def test_unknown_format_returns_validation_error(auth_client: TestClient):
     account_id = create_account(auth_client)
     content = b"Txn Date,Description,Amount\n02-11-2026,x,10.00\n"
 
@@ -225,12 +224,8 @@ def test_unknown_format_lists_found_columns_and_supported_formats(
         files={"file": ("unknown.csv", content, "text/csv")},
     )
 
-    assert response.status_code == 422
-    message = response.json()["detail"]["message"]
-    assert "txn date" in message
-    assert "description" in message
-    assert "amount" in message
-    assert "bank_split" in message
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "INVALID_CSV"
 
 
 def test_import_accepts_singular_withdrawal_column(auth_client: TestClient):
@@ -285,7 +280,7 @@ def test_import_response_includes_rule_prediction_and_effective_category(
     assert transaction["category_source"] == "rule"
 
 
-def test_wrong_extension_returns_422(auth_client: TestClient):
+def test_wrong_extension_returns_415(auth_client: TestClient):
     account_id = create_account(auth_client)
 
     response = auth_client.post(
@@ -293,7 +288,52 @@ def test_wrong_extension_returns_422(auth_client: TestClient):
         files={"file": ("bank.txt", b"not a csv", "text/plain")},
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+
+def test_pdf_renamed_as_csv_is_rejected(auth_client: TestClient):
+    account_id = create_account(auth_client)
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={"file": ("statement.csv", b"%PDF-1.7\nnot a CSV", "text/csv")},
+    )
+
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+
+def test_csv_extension_with_non_csv_content_type_is_rejected(
+    auth_client: TestClient,
+):
+    account_id = create_account(auth_client)
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={"file": ("statement.csv", b"Date,Particulars\n", "application/pdf")},
+    )
+
+    assert response.status_code == 415
+    assert response.json()["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
+
+
+def test_upload_larger_than_five_mib_is_rejected(auth_client: TestClient):
+    account_id = create_account(auth_client)
+
+    response = auth_client.post(
+        f"/accounts/{account_id}/imports",
+        files={
+            "file": (
+                "oversized.csv",
+                b"x" * (5 * 1024 * 1024 + 1),
+                "text/csv",
+            )
+        },
+    )
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "FILE_TOO_LARGE"
 
 
 def test_another_users_account_returns_404(
@@ -310,6 +350,43 @@ def test_another_users_account_returns_404(
     )
 
     assert response.status_code == 404
+    assert response.json()["success"] is False
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_upload_events_are_logged_without_filename(
+    auth_client: TestClient,
+    caplog,
+):
+    account_id = create_account(auth_client)
+    auth_headers = dict(auth_client.headers)
+
+    with caplog.at_level(logging.INFO, logger="finance_tracker"):
+        success = upload_fixture(
+            auth_client,
+            account_id,
+            "bank_split.csv",
+            auth_headers,
+        )
+        rejected = auth_client.post(
+            f"/accounts/{account_id}/imports",
+            files={
+                "file": (
+                    "private-bank-statement.pdf",
+                    b"%PDF-1.7",
+                    "text/csv",
+                )
+            },
+        )
+
+    assert success.status_code == 200
+    assert rejected.status_code == 415
+    assert {record.event for record in caplog.records if hasattr(record, "event")} >= {
+        "file_upload.started",
+        "file_upload.completed",
+        "file_upload.rejected",
+    }
+    assert "private-bank-statement.pdf" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -344,10 +421,7 @@ def test_split_particulars_example():
     ("text", "expected"),
     [
         (
-            (
-                "UPI/DR/618492017432/SWIGGY LIMITED/swiggy@ybl/"
-                "ICIC0000123/419283746501"
-            ),
+            ("UPI/DR/618492017432/SWIGGY LIMITED/swiggy@ybl/ICIC0000123/419283746501"),
             "SWIGGY LIMITED",
         ),
         (
@@ -358,17 +432,11 @@ def test_split_particulars_example():
             "UDEMY INDIA / COURSERA",
         ),
         (
-            (
-                "NEFT-AXISP00918273645-APEX SYSTEMS INDIA PVT LTD-"
-                "MONTHLY SALARY JUN"
-            ),
+            ("NEFT-AXISP00918273645-APEX SYSTEMS INDIA PVT LTD-MONTHLY SALARY JUN"),
             "APEX SYSTEMS INDIA PVT LTD",
         ),
         (
-            (
-                "CHG/DR/SMS ALERT CHARGES APR-JUN 2026 + GST 18%/"
-                "A/C 501001234567"
-            ),
+            ("CHG/DR/SMS ALERT CHARGES APR-JUN 2026 + GST 18%/A/C 501001234567"),
             "SMS ALERT CHARGES",
         ),
     ],

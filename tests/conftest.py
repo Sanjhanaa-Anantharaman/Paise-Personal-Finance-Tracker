@@ -4,11 +4,19 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.login_rate_limit import login_attempt_limiter
 from app.db.base import Base, get_db
 from app.main import app
 
 USER_A = {"email": "user-a@example.com", "password": "secure-password-a"}
 USER_B = {"email": "user-b@example.com", "password": "secure-password-b"}
+
+
+@pytest.fixture(autouse=True)
+def reset_login_attempts():
+    login_attempt_limiter.reset()
+    yield
+    login_attempt_limiter.reset()
 
 
 @pytest.fixture

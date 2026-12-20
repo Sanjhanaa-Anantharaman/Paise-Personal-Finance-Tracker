@@ -40,8 +40,9 @@ class _JsonFormatter(logging.Formatter):
 
 def configure_logging() -> None:
     root_logger = logging.getLogger()
-    if not root_logger.handlers:
+    if not root_logger.handlers and not logger.handlers:
         handler = logging.StreamHandler()
         handler.setFormatter(_JsonFormatter())
-        root_logger.addHandler(handler)
-    root_logger.setLevel(logging.INFO)
+        logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = True

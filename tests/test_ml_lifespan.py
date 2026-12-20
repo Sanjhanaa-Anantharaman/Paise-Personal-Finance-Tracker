@@ -16,7 +16,7 @@ main_module = importlib.import_module("app.main")
 
 
 def test_lifespan_loads_model_once_and_clears_state_on_shutdown():
-    with TestClient(main_module.app):
+    with TestClient(main_module.app, base_url="https://testserver"):
         model = main_module.app.state.transaction_model
         assert isinstance(model, Pipeline)
         assert callable(model.predict)
@@ -31,7 +31,13 @@ def test_lifespan_fails_startup_when_model_artifact_is_missing(
 ):
     monkeypatch.setattr(main_module, "MODEL_PATH", tmp_path / "missing.joblib")
 
-    with pytest.raises(FileNotFoundError), TestClient(main_module.app):
+    with (
+        pytest.raises(FileNotFoundError),
+        TestClient(
+            main_module.app,
+            base_url="https://testserver",
+        ),
+    ):
         pytest.fail("Application should not start without its model artifact")
 
 
@@ -43,8 +49,12 @@ def test_lifespan_fails_startup_for_incompatible_model(
     joblib.dump({"not": "a model"}, invalid_model)
     monkeypatch.setattr(main_module, "MODEL_PATH", invalid_model)
 
-    with pytest.raises(TypeError, match="usable classifier pipeline"), TestClient(
-        main_module.app
+    with (
+        pytest.raises(TypeError, match="usable classifier pipeline"),
+        TestClient(
+            main_module.app,
+            base_url="https://testserver",
+        ),
     ):
         pytest.fail("Application should not start with an incompatible artifact")
 
@@ -76,7 +86,13 @@ def test_model_loads_once_and_correction_survives_restart(
     email = "correction-restart@example.com"
     password = "test-password"
     try:
-        with TestClient(main_module.app) as client:
+        with TestClient(
+            main_module.app,
+            base_url="https://testserver",
+        ) as client:
+            csrf = client.get("/auth/csrf")
+            assert csrf.status_code == 200
+            client.headers["X-CSRF-Token"] = csrf.json()["csrf_token"]
             registration = client.post(
                 "/auth/register",
                 json={"email": email, "password": password},
@@ -87,9 +103,6 @@ def test_model_loads_once_and_correction_survives_restart(
                 data={"username": email, "password": password},
             )
             assert login.status_code == 200
-            client.headers.update(
-                {"Authorization": f"Bearer {login.json()['access_token']}"}
-            )
 
             account_response = client.post(
                 "/accounts",
@@ -161,15 +174,18 @@ def test_model_loads_once_and_correction_survives_restart(
 
         assert main_module.app.state.transaction_model is None
 
-        with TestClient(main_module.app) as restarted_client:
+        with TestClient(
+            main_module.app,
+            base_url="https://testserver",
+        ) as restarted_client:
+            csrf = restarted_client.get("/auth/csrf")
+            assert csrf.status_code == 200
+            restarted_client.headers["X-CSRF-Token"] = csrf.json()["csrf_token"]
             login = restarted_client.post(
                 "/auth/login",
                 data={"username": email, "password": password},
             )
             assert login.status_code == 200
-            restarted_client.headers.update(
-                {"Authorization": f"Bearer {login.json()['access_token']}"}
-            )
             fetched = restarted_client.get(f"/transactions/{transaction_id}")
             assert fetched.status_code == 200
             assert fetched.json()["predicted_category"] == "Shopping"

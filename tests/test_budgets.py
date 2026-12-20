@@ -95,7 +95,7 @@ def test_budgets_are_isolated_by_user(
     auth_client: TestClient,
     user_b_headers: dict[str, str],
 ):
-    own_authorization = auth_client.headers["Authorization"]
+    own_cookie = auth_client.headers["Cookie"]
     created = auth_client.put(
         "/budgets",
         json={"category": "Food", "monthly_limit": 500000},
@@ -116,7 +116,7 @@ def test_budgets_are_isolated_by_user(
     )
     assert other_user_budget.status_code == 200
     assert other_user_budget.json()["id"] != created.json()["id"]
-    auth_client.headers.update({"Authorization": own_authorization})
+    auth_client.headers.update({"Cookie": own_cookie})
     own_budgets = auth_client.get(
         "/budgets",
         params={"year": 2026, "month": 11},

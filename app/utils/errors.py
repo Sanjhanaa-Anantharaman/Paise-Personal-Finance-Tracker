@@ -35,7 +35,9 @@ async def http_exception_handler(
     exc: StarletteHTTPException,
 ) -> JSONResponse:
     status_code = 400 if exc.status_code == 422 else exc.status_code
-    if status_code >= 500:
+    if status_code == 403 and exc.detail == "CSRF validation failed":
+        code, message = ("CSRF_FAILED", "Request verification failed.")
+    elif status_code >= 500:
         code, message = INTERNAL_ERROR
     else:
         code, message = HTTP_ERRORS.get(

@@ -24,7 +24,7 @@ export default function BudgetView({
   error,
   onBudgetSaved,
 }) {
-  const { token, signOut } = useAuth();
+  const { signOut } = useAuth();
 
   const [showForm, setShowForm] = useState(false);
   const [categoryName, setCategoryName] = useState("");
@@ -49,13 +49,10 @@ export default function BudgetView({
 
     setSaving(true);
     try {
-      await upsertBudget(
-        {
-          category: trimmed,
-          monthly_limit: Math.round(numericLimit * 100),
-        },
-        token
-      );
+      await upsertBudget({
+        category: trimmed,
+        monthly_limit: Math.round(numericLimit * 100),
+      });
       setCategoryName("");
       setLimitRupees("");
       setShowForm(false);

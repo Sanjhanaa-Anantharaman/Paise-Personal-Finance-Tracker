@@ -39,7 +39,10 @@ def client(db):
         yield db
 
     app.dependency_overrides[get_db] = override
-    with TestClient(app) as test_client:
+    with TestClient(app, base_url="https://testserver") as test_client:
+        csrf = test_client.get("/auth/csrf")
+        assert csrf.status_code == 200
+        test_client.headers["X-CSRF-Token"] = csrf.json()["csrf_token"]
         yield test_client
     app.dependency_overrides.clear()
 
@@ -54,7 +57,11 @@ def auth_client(client):
         data={"username": USER_A["email"], "password": USER_A["password"]},
     )
     assert login.status_code == 200
-    client.headers.update({"Authorization": f"Bearer {login.json()['access_token']}"})
+    access_token = login.cookies.get("access_token")
+    csrf_token = client.headers["X-CSRF-Token"]
+    assert access_token
+    client.headers["Cookie"] = f"access_token={access_token}; csrf_token={csrf_token}"
+    client.cookies.clear()
     return client
 
 
@@ -68,4 +75,7 @@ def user_b_headers(client):
         data={"username": USER_B["email"], "password": USER_B["password"]},
     )
     assert login.status_code == 200
-    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+    access_token = login.cookies.get("access_token")
+    assert access_token
+    csrf_token = client.headers["X-CSRF-Token"]
+    return {"Cookie": f"access_token={access_token}; csrf_token={csrf_token}"}

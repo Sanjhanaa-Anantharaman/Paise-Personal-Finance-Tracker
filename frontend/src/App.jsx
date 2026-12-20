@@ -12,7 +12,27 @@ function ProtectedRoute({ children }) {
 }
 
 export default function App() {
-  const { isAuthenticated } = useAuth();
+  const {
+    isAuthenticated,
+    authLoading,
+    authError,
+    refreshSession,
+  } = useAuth();
+
+  if (authLoading) {
+    return <main className="auth-page">Checking your sign-in...</main>;
+  }
+
+  if (authError) {
+    return (
+      <main className="auth-page">
+        <p role="alert">{authError}</p>
+        <button type="button" className="btn btn-primary" onClick={refreshSession}>
+          Retry
+        </button>
+      </main>
+    );
+  }
 
   return (
     <Routes>

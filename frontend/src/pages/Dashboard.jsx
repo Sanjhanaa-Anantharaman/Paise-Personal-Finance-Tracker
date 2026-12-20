@@ -35,16 +35,13 @@ import {
   getMonthDateRange,
 } from "../utils/format.js";
 
-async function fetchAllTransactions(token, extraParams = {}) {
+async function fetchAllTransactions(extraParams = {}) {
   const collected = [];
   const limit = 200;
   let offset = 0;
 
   for (let page = 0; page < 10; page += 1) {
-    const batch = await getTransactions(
-      { ...extraParams, limit, offset },
-      token
-    );
+    const batch = await getTransactions({ ...extraParams, limit, offset });
     collected.push(...batch);
     if (batch.length < limit) break;
     offset += limit;
@@ -53,7 +50,7 @@ async function fetchAllTransactions(token, extraParams = {}) {
 }
 
 export default function Dashboard() {
-  const { token, signOut } = useAuth();
+  const { signOut } = useAuth();
   const now = new Date();
 
   const [activeTab, setActiveTab] = useState("overview");
@@ -108,12 +105,12 @@ export default function Dashboard() {
           summaryData,
           budgetsData,
         ] = await Promise.all([
-          getAccounts(token),
-          getCategories(token),
-          fetchAllTransactions(token, range),
-          fetchAllTransactions(token),
-          getSpendingSummary(targetYear, targetMonth, token),
-          getBudgets(targetYear, targetMonth, token).catch((err) => {
+          getAccounts(),
+          getCategories(),
+          fetchAllTransactions(range),
+          fetchAllTransactions(),
+          getSpendingSummary(targetYear, targetMonth),
+          getBudgets(targetYear, targetMonth).catch((err) => {
             if (!handleAuthError(err)) {
               setBudgetError(err?.message || "Failed to load budgets.");
             }
@@ -140,7 +137,7 @@ export default function Dashboard() {
         setRefreshing(false);
       }
     },
-    [token, year, month, handleAuthError]
+    [year, month, handleAuthError]
   );
 
   useEffect(() => {
@@ -150,8 +147,8 @@ export default function Dashboard() {
   const refreshAnalyticsAndBudgets = useCallback(async () => {
     try {
       const [summaryData, budgetsData] = await Promise.all([
-        getSpendingSummary(year, month, token),
-        getBudgets(year, month, token),
+        getSpendingSummary(year, month),
+        getBudgets(year, month),
       ]);
       setSpendingSummary(summaryData);
       setBudgets(budgetsData);
@@ -160,7 +157,7 @@ export default function Dashboard() {
       if (handleAuthError(err)) return;
       setBudgetError(err?.message || "Failed to refresh analytics.");
     }
-  }, [year, month, token, handleAuthError]);
+  }, [year, month, handleAuthError]);
 
   const handleTransactionUpdated = useCallback(
     (updatedTx) => {
@@ -223,10 +220,10 @@ export default function Dashboard() {
 
     setCreatingAccount(true);
     try {
-      const created = await createAccount(
-        { name: accountName, bank_name: bankName },
-        token
-      );
+      const created = await createAccount({
+        name: accountName,
+        bank_name: bankName,
+      });
       setAccounts((prev) => [...prev, created]);
       setSelectedAccountId(created.id);
       setAccountName("");

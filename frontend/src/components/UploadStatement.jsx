@@ -19,7 +19,7 @@ export default function UploadStatement({
   onUploadSuccess,
   compact = false,
 }) {
-  const { token, signOut } = useAuth();
+  const { signOut } = useAuth();
   const inputRef = useRef(null);
 
   const [file, setFile] = useState(null);
@@ -67,7 +67,7 @@ export default function UploadStatement({
     setUploading(true);
     setStatus(null);
     try {
-      const result = await uploadStatement(selectedAccountId, file, token);
+      const result = await uploadStatement(selectedAccountId, file);
       setStatus({
         type: "success",
         message: `Imported ${result.rows_added} new transaction${

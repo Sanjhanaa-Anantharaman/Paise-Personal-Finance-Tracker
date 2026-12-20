@@ -179,13 +179,13 @@ def test_transaction_api_routes_and_filters(
     assert account_response.status_code == 201
     account_id = account_response.json()["id"]
 
-    user_a_authorization = client.headers["Authorization"]
+    user_a_cookie = client.headers["Cookie"]
     client.headers.update(user_b_headers)
     other_account_response = client.post(
         "/accounts",
         json={"name": "Checking", "bank_name": "Other Bank"},
     )
-    client.headers.update({"Authorization": user_a_authorization})
+    client.headers.update({"Cookie": user_a_cookie})
     assert other_account_response.status_code == 201
     other_account_id = other_account_response.json()["id"]
 
@@ -274,7 +274,7 @@ def test_transaction_api_routes_and_filters(
             "description_raw": "Other user",
         },
     )
-    client.headers.update({"Authorization": user_a_authorization})
+    client.headers.update({"Cookie": user_a_cookie})
     assert other_transaction_response.status_code == 201
     other_transaction_id = other_transaction_response.json()["id"]
 
@@ -342,7 +342,7 @@ def test_users_cannot_read_or_change_each_others_accounts_and_transactions(
     assert correction.status_code == 200
     assert correction.json()["corrected_category"] == "Travel"
 
-    user_a_authorization = client.headers["Authorization"]
+    user_a_cookie = client.headers["Cookie"]
     client.headers.update(user_b_headers)
 
     assert client.get(f"/accounts/{account['id']}").status_code == 404
@@ -359,7 +359,7 @@ def test_users_cannot_read_or_change_each_others_accounts_and_transactions(
     assert listed_accounts.status_code == 200
     assert account["id"] not in [item["id"] for item in listed_accounts.json()]
 
-    client.headers.update({"Authorization": user_a_authorization})
+    client.headers.update({"Cookie": user_a_cookie})
     account_after_attempts = client.get(f"/accounts/{account['id']}")
     assert account_after_attempts.status_code == 200
     assert account_after_attempts.json() == account

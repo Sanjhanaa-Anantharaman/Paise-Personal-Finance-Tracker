@@ -95,7 +95,7 @@ def test_recurring_payments_detect_regular_amounts_and_keep_negative_example(
         "NETFLIX",
     )
 
-    own_authorization = auth_client.headers["Authorization"]
+    own_cookie = auth_client.headers["Cookie"]
     auth_client.headers.update(user_b_headers)
     other_user = db.query(UserModel).filter_by(email="user-b@example.com").one()
     other_account = accounts.create(
@@ -107,7 +107,7 @@ def test_recurring_payments_detect_regular_amounts_and_keep_negative_example(
     _insert_transaction(
         db, other_account.id, date(2026, 1, 5), -64900, "Netflix monthly", "NETFLIX"
     )
-    auth_client.headers.update({"Authorization": own_authorization})
+    auth_client.headers.update({"Cookie": own_cookie})
 
     response = auth_client.get("/analytics/recurring-payments")
 

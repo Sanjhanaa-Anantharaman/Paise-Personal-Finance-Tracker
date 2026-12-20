@@ -94,7 +94,7 @@ export default function Login() {
         setInfo("Account created. Signing in...");
       }
       const result = await login(email.trim(), activePassword);
-      signIn(result.access_token, email.trim());
+      signIn(result);
       navigate("/dashboard", { replace: true });
     } catch (err) {
       if (mode === "register" && err?.status === 409) {

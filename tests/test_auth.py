@@ -27,6 +27,17 @@ def test_register_returns_safe_user_and_conflicts_on_duplicate(client: TestClien
     )
 
 
+def test_csrf_cookie_is_http_only_secure_and_same_site(client: TestClient):
+    response = client.get("/auth/csrf")
+
+    assert response.status_code == 200
+    cookie_header = response.headers["set-cookie"].lower()
+    assert "csrf_token=" in cookie_header
+    assert "httponly" in cookie_header
+    assert "secure" in cookie_header
+    assert "samesite=lax" in cookie_header
+
+
 def test_login_uses_email_username_and_uniform_failure(client: TestClient):
     credentials = {"email": "login@example.com", "password": "secure-password"}
     assert client.post("/auth/register", json=credentials).status_code == 201
@@ -36,8 +47,14 @@ def test_login_uses_email_username_and_uniform_failure(client: TestClient):
         data={"username": credentials["email"], "password": credentials["password"]},
     )
     assert valid_login.status_code == 200
-    assert valid_login.json()["token_type"] == "bearer"
-    assert valid_login.json()["access_token"]
+    assert valid_login.json()["email"] == credentials["email"]
+    assert "access_token" not in valid_login.json()
+    cookie_header = valid_login.headers["set-cookie"].lower()
+    assert "access_token=" in cookie_header
+    assert "httponly" in cookie_header
+    assert "secure" in cookie_header
+    assert "samesite=lax" in cookie_header
+    assert client.get("/auth/me").json()["email"] == credentials["email"]
 
     wrong_password = client.post(
         "/auth/login",
@@ -92,20 +109,40 @@ def test_protected_route_rejects_missing_invalid_and_expired_tokens(
     assert missing_token.status_code == 401
     assert missing_token.json()["success"] is False
     assert missing_token.json()["error"]["code"] == "UNAUTHENTICATED"
-    assert missing_token.headers["www-authenticate"] == "Bearer"
 
-    client.headers["Authorization"] = "Bearer invalid-token"
+    client.headers["Cookie"] = "access_token=invalid-token"
     invalid_token = client.get("/accounts")
     assert invalid_token.status_code == 401
     assert invalid_token.json()["error"]["code"] == "UNAUTHENTICATED"
 
-    client.headers["Authorization"] = "Bearer " + create_access_token(
-        {"sub": "1"},
+    expired_token = create_access_token(
+        {"sub": "1", "csrf": client.headers["X-CSRF-Token"]},
         expires_delta=timedelta(seconds=-1),
     )
+    client.headers["Cookie"] = f"access_token={expired_token}"
     expired_token = client.get("/accounts")
     assert expired_token.status_code == 401
     assert expired_token.json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+def test_cookie_auth_requires_csrf_header(auth_client: TestClient):
+    response = auth_client.post(
+        "/accounts",
+        json={"name": "Checking", "bank_name": "Example Bank"},
+        headers={"X-CSRF-Token": "invalid"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "CSRF_FAILED"
+
+
+def test_logout_clears_authentication_cookies(auth_client: TestClient):
+    response = auth_client.post("/auth/logout")
+
+    assert response.status_code == 204
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+    auth_client.headers.pop("Cookie")
+    assert auth_client.get("/accounts").status_code == 401
 
 
 def test_login_rate_limit_is_per_username(client: TestClient):

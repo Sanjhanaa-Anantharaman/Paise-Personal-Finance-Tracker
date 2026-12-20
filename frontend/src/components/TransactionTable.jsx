@@ -53,7 +53,7 @@ export default function TransactionTable({
   onTransactionUpdated,
   onCategoryCreated,
 }) {
-  const { token, signOut } = useAuth();
+  const { signOut } = useAuth();
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -123,7 +123,7 @@ export default function TransactionTable({
         nextCategoryId = null;
       } else if (rawValue.startsWith("name:")) {
         const name = rawValue.slice(5);
-        const created = await createCategory(name, token);
+        const created = await createCategory(name);
         nextCategoryId = created.id;
         if (onCategoryCreated) {
           onCategoryCreated(created);
@@ -133,7 +133,7 @@ export default function TransactionTable({
       }
 
       // Persist to backend first, then update frontend state on success
-      const updated = await updateCategory(tx.id, nextCategoryId, token);
+      const updated = await updateCategory(tx.id, nextCategoryId);
       if (onTransactionUpdated) {
         onTransactionUpdated(updated);
       }

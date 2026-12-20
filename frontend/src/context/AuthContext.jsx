@@ -1,82 +1,65 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
-
-const TOKEN_KEY = "paise_token";
-const EMAIL_KEY = "paise_email";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { getCurrentUser, logout } from "../services/api.js";
 
 const AuthContext = createContext(null);
 
-function decodeTokenExp(token) {
-  try {
-    const payloadPart = token.split(".")[1];
-    if (!payloadPart) return null;
-    const decoded = JSON.parse(
-      atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/"))
-    );
-    return typeof decoded.exp === "number" ? decoded.exp * 1000 : null;
-  } catch {
-    return null;
-  }
-}
-
-function readInitialToken() {
-  try {
-    const stored = localStorage.getItem(TOKEN_KEY);
-    if (!stored) return null;
-    const expMs = decodeTokenExp(stored);
-    if (expMs && expMs <= Date.now()) {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(EMAIL_KEY);
-      return null;
-    }
-    return stored;
-  } catch {
-    return null;
-  }
-}
-
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(readInitialToken);
-  const [email, setEmail] = useState(() => {
-    try {
-      return localStorage.getItem(EMAIL_KEY) || "";
-    } catch {
-      return "";
-    }
-  });
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
 
-  const signIn = useCallback((nextToken, userEmail) => {
-    setToken(nextToken);
-    setEmail(userEmail || "");
+  const refreshSession = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError("");
     try {
-      localStorage.setItem(TOKEN_KEY, nextToken);
-      if (userEmail) {
-        localStorage.setItem(EMAIL_KEY, userEmail);
+      setUser(await getCurrentUser());
+    } catch (error) {
+      setUser(null);
+      if (error?.status !== 401) {
+        setAuthError(error?.message || "Could not check your sign-in status.");
       }
-    } catch {
-      // ignore storage errors
+    } finally {
+      setAuthLoading(false);
     }
   }, []);
 
-  const signOut = useCallback(() => {
-    setToken(null);
-    setEmail("");
+  useEffect(() => {
+    refreshSession();
+  }, [refreshSession]);
+
+  const signIn = useCallback((signedInUser) => {
+    setUser(signedInUser);
+    setAuthError("");
+  }, []);
+
+  const signOut = useCallback(async () => {
+    setUser(null);
+    setAuthError("");
     try {
-      localStorage.removeItem(TOKEN_KEY);
-      localStorage.removeItem(EMAIL_KEY);
-    } catch {
-      // ignore storage errors
+      await logout();
+    } catch (error) {
+      setAuthError(error?.message || "Could not complete sign out.");
     }
   }, []);
 
   const value = useMemo(
     () => ({
-      token,
-      email,
-      isAuthenticated: Boolean(token),
+      email: user?.email || "",
+      isAuthenticated: Boolean(user),
+      authLoading,
+      authError,
+      refreshSession,
       signIn,
       signOut,
     }),
-    [token, email, signIn, signOut]
+    [user, authLoading, authError, refreshSession, signIn, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

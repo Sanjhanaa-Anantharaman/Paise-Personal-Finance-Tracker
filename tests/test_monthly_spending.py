@@ -67,7 +67,7 @@ def test_monthly_spending_groups_only_owned_withdrawals_by_effective_category(
                 row["corrected_category"] or None,
             )
 
-    own_authorization = client.headers["Authorization"]
+    own_cookie = client.headers["Cookie"]
     client.headers.update(user_b_headers)
     other_user = db.query(UserModel).filter_by(email="user-b@example.com").one()
     other_account = accounts.create(
@@ -84,7 +84,7 @@ def test_monthly_spending_groups_only_owned_withdrawals_by_effective_category(
         "OTHER USER SPENDING",
         "Food",
     )
-    client.headers.update({"Authorization": own_authorization})
+    client.headers.update({"Cookie": own_cookie})
 
     response = client.get(
         "/analytics/monthly-spending",

@@ -2,8 +2,6 @@
 
 Personal Finance Tracker is a private budgeting and transaction-analysis app. It imports CSV statements, categorizes transactions, tracks monthly budgets, and surfaces spending and recurring-payment summaries.
 
-> **Screenshots:** None are checked into this repository yet. Add screenshots or a short GIF here after capturing the application with synthetic data.
-
 ## Architecture
 
 ```mermaid
@@ -18,13 +16,13 @@ The repository root is the FastAPI backend; the React application lives in `fron
 
 ## Technology
 
-| Area | Stack |
-| --- | --- |
-| Backend | Python 3.14, FastAPI, SQLAlchemy, Alembic |
-| Frontend | React 18, Vite, React Router, Recharts |
-| Database | PostgreSQL in Compose; SQLite for standalone local development |
-| Classification | pandas, scikit-learn |
-| CI | GitHub Actions, Ruff, Pytest |
+| Area           | Stack                                                          |
+| -------------- | -------------------------------------------------------------- |
+| Backend        | Python 3.14, FastAPI, SQLAlchemy, Alembic                      |
+| Frontend       | React 18, Vite, React Router, Recharts                         |
+| Database       | PostgreSQL in Compose; SQLite for standalone local development |
+| Classification | pandas, scikit-learn                                           |
+| CI             | GitHub Actions, Ruff, Pytest                                   |
 
 ## Features
 
@@ -36,13 +34,13 @@ The repository root is the FastAPI backend; the React application lives in `fron
 
 ## Results
 
-| Check | Result |
-| --- | --- |
-| Backend tests | 83 tests; run with `uv run pytest -v` |
-| Ruff lint/format | Enforced in GitHub Actions |
-| Frontend production build | `npm run build` |
+| Check                     | Result                                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| Backend tests             | 83 tests; run with `uv run pytest -v`                                                               |
+| Ruff lint/format          | Enforced in GitHub Actions                                                                          |
+| Frontend production build | `npm run build`                                                                                     |
 | Docker Compose deployment | Configuration included; local container startup still needs verification on a running Docker daemon |
-| Hosted deployment/demo | Not deployed; no live URL or demo credentials are available |
+| Hosted deployment/demo    | Not deployed; no live URL or demo credentials are available                                         |
 
 ## Quick start with Docker
 
@@ -82,17 +80,17 @@ Vite serves the frontend on <http://localhost:5173>. `VITE_API_URL` defaults to 
 
 ## Environment variables
 
-| Variable | Purpose |
-| --- | --- |
-| `SECRET_KEY` | JWT signing secret; use a high-entropy secret outside local development |
-| `DATABASE_URL` | SQLAlchemy URL; Compose supplies the internal `db:5432` PostgreSQL address |
-| `CORS_ORIGINS` | Comma-separated browser origins allowed by the API |
-| `POSTGRES_DB` | Compose PostgreSQL database name |
-| `POSTGRES_USER` | Compose PostgreSQL user |
-| `POSTGRES_PASSWORD` | Compose-only local PostgreSQL password |
-| `VITE_API_URL` | API URL embedded in the frontend build |
-| `DEMO_ACCOUNT_EMAIL` | Optional email that marks the seeded demo user read-only |
-| `DEMO_ACCOUNT_PASSWORD` | One-time seed input; provide it only to the seed command, never commit it |
+| Variable                | Purpose                                                                    |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `SECRET_KEY`            | JWT signing secret; use a high-entropy secret outside local development    |
+| `DATABASE_URL`          | SQLAlchemy URL; Compose supplies the internal `db:5432` PostgreSQL address |
+| `CORS_ORIGINS`          | Comma-separated browser origins allowed by the API                         |
+| `POSTGRES_DB`           | Compose PostgreSQL database name                                           |
+| `POSTGRES_USER`         | Compose PostgreSQL user                                                    |
+| `POSTGRES_PASSWORD`     | Compose-only local PostgreSQL password                                     |
+| `VITE_API_URL`          | API URL embedded in the frontend build                                     |
+| `DEMO_ACCOUNT_EMAIL`    | Optional email that marks the seeded demo user read-only                   |
+| `DEMO_ACCOUNT_PASSWORD` | One-time seed input; provide it only to the seed command, never commit it  |
 
 `.env` is ignored by Git. `.env.example` contains local placeholders only. Do not commit credentials, real statements, or other customer financial data.
 

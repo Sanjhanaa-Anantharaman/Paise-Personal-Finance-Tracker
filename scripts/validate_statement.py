@@ -89,11 +89,7 @@ def validate_statement(path: Path) -> list[str]:
         else:
             balance = _parse_amount(balance_text, "Balance", row_number, errors)
 
-        if (
-            balance is not None
-            and withdrawal is not None
-            and deposit is not None
-        ):
+        if balance is not None and withdrawal is not None and deposit is not None:
             expected_balance = previous_balance + deposit - withdrawal
             if balance != expected_balance:
                 errors.append(

@@ -9,7 +9,16 @@ wheels/
 # Virtual environments
 .venv
 .env
+.env.*
+!.env.example
 
 *.db
 app.db
 samples/
+
+# Local tooling and generated frontend output
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+frontend/node_modules/
+frontend/dist/

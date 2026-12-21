@@ -28,7 +28,9 @@ def load_training_data(
     with csv_path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
         if reader.fieldnames is None:
-            raise ValueError("Training CSV is empty; expected date, narration, category")
+            raise ValueError(
+                "Training CSV is empty; expected date, narration, category"
+            )
 
         headers = {
             header.strip().lower(): header
@@ -157,7 +159,9 @@ def main() -> None:
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 
-    print(f"Model saved to {args.model_output}; chronological test accuracy: {accuracy:.3f}")
+    print(
+        f"Model saved to {args.model_output}; chronological test accuracy: {accuracy:.3f}"
+    )
 
 
 if __name__ == "__main__":

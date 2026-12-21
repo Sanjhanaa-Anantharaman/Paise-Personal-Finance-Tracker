@@ -43,9 +43,7 @@ def list_categories(
     if existing:
         return existing
 
-    seeded = [
-        CategoryModel(user_id=user_id, name=name) for name in DEFAULT_CATEGORIES
-    ]
+    seeded = [CategoryModel(user_id=user_id, name=name) for name in DEFAULT_CATEGORIES]
     db.add_all(seeded)
     db.commit()
     for category in seeded:

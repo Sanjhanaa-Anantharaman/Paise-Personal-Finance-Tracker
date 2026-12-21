@@ -6,8 +6,7 @@ from src.categorizer.train import preprocess_text as training_preprocess_text
 def test_preprocess_text_removes_long_references_and_normalizes_text():
     assert (
         preprocess_text(
-            "UPI/DR/618492017432/SWIGGY LIMITED/swiggy@ybl  "
-            "REF: 000000101001"
+            "UPI/DR/618492017432/SWIGGY LIMITED/swiggy@ybl  REF: 000000101001"
         )
         == "upi dr swiggy limited swiggy ybl ref"
     )

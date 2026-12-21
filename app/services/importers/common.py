@@ -57,11 +57,7 @@ def extract_merchant(text: str) -> str | None:
         merchant_start = 3 if len(parts) > 1 and parts[1].upper() in {"DR", "CR"} else 2
         merchant_parts = []
         for part in parts[merchant_start:]:
-            if (
-                "@" in part
-                or IFSC_RE.fullmatch(part)
-                or REFERENCE_RE.fullmatch(part)
-            ):
+            if "@" in part or IFSC_RE.fullmatch(part) or REFERENCE_RE.fullmatch(part):
                 break
             merchant_parts.append(part)
         candidate = " / ".join(merchant_parts)

@@ -1,12 +1,15 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from joblib import load
 from sklearn.pipeline import Pipeline
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.accounts import router as accounts_router
@@ -16,6 +19,8 @@ from app.api.budgets import router as budgets_router
 from app.api.categories import router as categories_router
 from app.api.imports import router as imports_router
 from app.api.transactions import router as transactions_router
+from app.core.config import settings
+from app.db.base import get_db
 from app.utils.errors import (
     http_exception_handler,
     unhandled_exception_handler,
@@ -53,12 +58,7 @@ app.add_exception_handler(UploadValidationError, upload_validation_exception_han
 app.add_exception_handler(Exception, unhandled_exception_handler)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -73,5 +73,6 @@ app.include_router(transactions_router)
 
 
 @app.get("/health")
-def health():
+def health(db: Annotated[Session, Depends(get_db)]):
+    db.execute(text("SELECT 1"))
     return {"status": "ok"}

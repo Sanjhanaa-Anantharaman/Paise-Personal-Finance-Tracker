@@ -55,7 +55,8 @@ def _evaluate_predictions(
                 zero_division=0,
             )
         ),
-        coverage=sum(label != UNCATEGORIZED for label in predictions) / len(predictions),
+        coverage=sum(label != UNCATEGORIZED for label in predictions)
+        / len(predictions),
         per_category={
             category: (float(category_precision), float(category_recall))
             for category, category_precision, category_recall in zip(
@@ -80,7 +81,9 @@ def evaluate_models(
     particulars, categories = load_training_data(csv_path)
     split_index = int(len(particulars) * (1 - test_fraction))
     if split_index < 2 or split_index >= len(particulars):
-        raise ValueError("Not enough labeled rows for the requested chronological split")
+        raise ValueError(
+            "Not enough labeled rows for the requested chronological split"
+        )
 
     train_particulars = particulars[:split_index]
     train_categories = categories[:split_index]
@@ -105,9 +108,7 @@ def evaluate_models(
                 else prediction["predicted_category"]
             )
             for text in test_particulars
-            for prediction in [
-                predict_category(model, text, confidence_threshold)
-            ]
+            for prediction in [predict_category(model, text, confidence_threshold)]
         ],
     }
     results = {
@@ -201,9 +202,7 @@ def _print_results(
     print("| --- | --- | ---: | ---: |")
     for model_name in MODEL_NAMES:
         for category, (precision, recall) in results[model_name].per_category.items():
-            print(
-                f"| {model_name} | {category} | {precision:.3f} | {recall:.3f} |"
-            )
+            print(f"| {model_name} | {category} | {precision:.3f} | {recall:.3f} |")
 
     print(f"\nBest model by macro-F1 (accuracy breaks ties): {best_model}")
     print(

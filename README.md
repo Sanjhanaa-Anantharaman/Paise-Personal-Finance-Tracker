@@ -133,14 +133,3 @@ Create a Docker web service using the repository root as the build context and `
 ### Frontend on Vercel
 
 Set the project root to `frontend/`, use `npm run build` with `dist` as the output directory, and set the Production environment variable `VITE_API_URL=/api`. `frontend/vercel.json` rewrites `/api/*` to the Render service URL and falls back to `index.html` for client-side routes. If the Render URL changes, update that rewrite destination and redeploy. Add the exact Vercel origin to Render's `CORS_ORIGINS`, then test `/api/health`, login, statement import, budgets, and analytics.
-
-### Release status
-
-The Render and Neon resources were configured outside this repository; finish the Vercel deployment and verify the live app flows before sharing it. There are no public demo credentials to publish.
-
-## Known limitations
-
-- The Vercel frontend deployment, screenshots, and public demo credentials have not been set up.
-- `npm ci` reported two frontend dependency advisories (one moderate and one high); review and resolve them before a public launch.
-- CSV import supports the application's documented bank statement formats; it is not a direct bank connection.
-- Demo seeding is opt-in and must be run once against a dedicated demo database.

@@ -126,24 +126,23 @@ See [docs/api.md](./docs/api.md) for the current endpoint summary. Once the API 
 
 ## Deployment
 
-The app is prepared for a Render Docker backend/PostgreSQL deployment and a Vercel static frontend, but no cloud resources have been created.
+The deployment uses a Render Docker API, Neon Postgres, and a Vercel static frontend. Vercel forwards `/api/*` requests to the Render API so browser authentication remains same-origin.
 
 ### Backend on Render
 
-Create a persistent PostgreSQL database and a Docker web service using the repository root as the build context and `backend/Dockerfile` as the Dockerfile. Configure the service to listen on port `8000` and use `/health` as its health-check path. The image runs Alembic migrations during container startup, so a paid pre-deploy command is not required. Set `DATABASE_URL` to the provider's PostgreSQL URL, `SECRET_KEY` to a generated secret, and `CORS_ORIGINS` to the deployed frontend origin. Do not use the local Compose database in production.
+Create a Docker web service using the repository root as the build context and `backend/Dockerfile` as the Dockerfile. Configure the service to listen on port `8000` and use `/health` as its health-check path. The image runs Alembic migrations during container startup, so a paid pre-deploy command is not required. Set `DATABASE_URL` to the Neon direct connection URL, `SECRET_KEY` to a generated secret, and `CORS_ORIGINS` to the deployed frontend origin. Do not use the local Compose database in production.
 
 ### Frontend on Vercel
 
-Set the project root to `frontend/`, use `npm run build` with `dist` as the output directory, and set `VITE_API_URL` to the public backend URL. Add the exact Vercel origin to backend `CORS_ORIGINS`, then test login, statement import, budgets, and analytics against the deployed services. `frontend/vercel.json` supports client-side route fallback.
+Set the project root to `frontend/`, use `npm run build` with `dist` as the output directory, and set the Production environment variable `VITE_API_URL=/api`. `frontend/vercel.json` rewrites `/api/*` to the Render service URL and falls back to `index.html` for client-side routes. If the Render URL changes, update that rewrite destination and redeploy. Add the exact Vercel origin to Render's `CORS_ORIGINS`, then test `/api/health`, login, statement import, budgets, and analytics.
 
 ### Release status
 
-Cloud deployment was not started because it requires the account/provider selection, a persistent database choice, and production secrets. There are no live demo credentials to publish. Verify the Compose stack and app flows locally before launching a public demo.
+The Render and Neon resources were configured outside this repository; finish the Vercel deployment and verify the live app flows before sharing it. There are no public demo credentials to publish.
 
 ## Known limitations
 
-- A live deployment, production database, screenshots, and public demo credentials have not been set up.
-- Docker configuration could not be exercised without a running Docker daemon.
+- The Vercel frontend deployment, screenshots, and public demo credentials have not been set up.
 - `npm ci` reported two frontend dependency advisories (one moderate and one high); review and resolve them before a public launch.
 - CSV import supports the application's documented bank statement formats; it is not a direct bank connection.
 - Demo seeding is opt-in and must be run once against a dedicated demo database.

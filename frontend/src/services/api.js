@@ -1,7 +1,4 @@
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(
-  /\/+$/,
-  ""
-);
+const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 let csrfToken = null;
 

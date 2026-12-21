@@ -78,7 +78,7 @@ npm ci
 npm run dev
 ```
 
-Vite serves the frontend on <http://localhost:5173>. `VITE_API_URL` defaults to `http://localhost:8000`. The standalone API uses the SQLite URL in `.env.example`; for production or Compose, configure PostgreSQL instead.
+Vite serves the frontend on <http://localhost:5173>. `VITE_API_URL` defaults to `/api`, which the Vite dev server proxies to the local API at `http://localhost:8000`. The standalone API uses the SQLite URL in `.env.example`; for production or Compose, configure PostgreSQL instead.
 
 ## Environment variables
 

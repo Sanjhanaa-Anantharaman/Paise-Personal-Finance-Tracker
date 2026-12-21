@@ -1,4 +1,5 @@
 import csv
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -57,19 +58,9 @@ def test_load_training_data_requires_labeled_columns(tmp_path: Path):
         load_training_data(csv_path)
 
 
-def test_load_labeled_bank_statement_dataset():
-    csv_path = (
-        Path(__file__).parents[1]
-        / "samples"
-        / "labelled"
-        / "labelled_bank_statement_600.csv"
-    )
-
-    narrations, categories = load_training_data(csv_path)
-
-    assert len(narrations) == 600
-    assert len(categories) == 600
-    assert set(categories) == {
+def test_load_synthetic_labeled_dataset(tmp_path: Path):
+    csv_path = tmp_path / "synthetic_labels.csv"
+    expected_categories = (
         "Education",
         "Transfers",
         "Other",
@@ -82,4 +73,19 @@ def test_load_labeled_bank_statement_dataset():
         "Entertainment",
         "Healthcare",
         "Income",
-    }
+    )
+    with csv_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["date", "narration", "category"])
+        for index in range(600):
+            booked_date = date(2026, 1, 1) + timedelta(days=index)
+            category = expected_categories[index % len(expected_categories)]
+            writer.writerow(
+                [booked_date.isoformat(), f"synthetic transaction {index}", category]
+            )
+
+    narrations, categories = load_training_data(csv_path)
+
+    assert len(narrations) == 600
+    assert len(categories) == 600
+    assert set(categories) == set(expected_categories)

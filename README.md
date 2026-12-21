@@ -130,7 +130,7 @@ The app is prepared for a Render Docker backend/PostgreSQL deployment and a Verc
 
 ### Backend on Render
 
-Create a persistent Render PostgreSQL database and a Docker web service using the repository root as the build context and `backend/Dockerfile` as the Dockerfile. Configure the service to listen on port `8000`; use `uv run alembic upgrade head && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` as the start command and `/health` as its health-check path. Set `DATABASE_URL` to the provider's PostgreSQL URL, `SECRET_KEY` to a generated secret, and `CORS_ORIGINS` to the deployed frontend origin. Do not use the local Compose database in production.
+Create a persistent PostgreSQL database and a Docker web service using the repository root as the build context and `backend/Dockerfile` as the Dockerfile. Configure the service to listen on port `8000` and use `/health` as its health-check path. The image runs Alembic migrations during container startup, so a paid pre-deploy command is not required. Set `DATABASE_URL` to the provider's PostgreSQL URL, `SECRET_KEY` to a generated secret, and `CORS_ORIGINS` to the deployed frontend origin. Do not use the local Compose database in production.
 
 ### Frontend on Vercel
 
